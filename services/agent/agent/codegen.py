@@ -66,7 +66,7 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
             body_lines.append("  await page.fill(%s, data.inputs.%s);" % (json.dumps(sel), key))
         elif action == "assert":
             exp = _expected_from_assert(detail)
-            cls = re.match(r"class\s*=\s*([\w-]+)", detail.strip())
+            cls = re.match(r"class\s*=\s*(\S+)", detail.strip())
             if exp:
                 expected.append(exp)
                 has_assert = True
@@ -76,7 +76,9 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
                     body_lines.append("  await expect(page.locator('body')).toContainText(%s);" % json.dumps(exp))
             elif cls:
                 has_assert = True
-                body_lines.append("  await expect(page.locator('.%s').first()).toBeVisible();" % cls.group(1))
+                raw = cls.group(1)
+                sel = raw if any(c in raw for c in ".#[ ") else "." + raw  # compound selector vs bare class
+                body_lines.append("  await expect(page.locator(%s).first()).toBeVisible();" % json.dumps(sel))
             elif _looks_like_selector(detail):
                 has_assert = True
                 body_lines.append("  await expect(page.locator(%s).first()).toBeVisible();" % json.dumps(detail.strip()))
