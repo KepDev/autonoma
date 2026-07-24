@@ -61,7 +61,10 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
         elif action == "type":
             sel, _, text = detail.partition("=")
             sel, text = sel.strip(), text.strip()
-            key = _slug(sel, 24).replace("-", "_") or "value"
+            base = _slug(sel, 24).replace("-", "_") or "value"
+            key, n = base, 2
+            while key in inputs:
+                key, n = f"{base}_{n}", n + 1
             inputs[key] = text
             body_lines.append("  await page.fill(%s, data.inputs.%s);" % (json.dumps(sel), key))
         elif action == "assert":

@@ -24,7 +24,14 @@ PLANNER_SYSTEM = (
     "For 'click', detail is a CSS selector or the visible text of the control. "
     "Always end with an 'assert' step whose detail states the CONCRETE expected "
     "text or a CSS selector to verify (e.g. \"title contains 'X'\" or \"class=foo\"). "
-    "Output ONLY the JSON array, no prose, no explanation."
+    "Output ONLY the JSON array, no prose, no explanation. "
+    "Example - goal: open https://s.test/login, type alice in #user, type pw in #pass, "
+    "click #go, verify Welcome -> "
+    "[{\"action\":\"navigate\",\"detail\":\"https://s.test/login\"},"
+    "{\"action\":\"type\",\"detail\":\"#user = alice\"},"
+    "{\"action\":\"type\",\"detail\":\"#pass = pw\"},"
+    "{\"action\":\"click\",\"detail\":\"#go\"},"
+    "{\"action\":\"assert\",\"detail\":\"body contains Welcome\"}]"
 )
 VALIDATOR_SYSTEM = (
     "You are a QA validator. Given the goal and the observations, answer strictly as JSON: "
