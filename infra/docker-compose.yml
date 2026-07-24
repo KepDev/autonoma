@@ -20,23 +20,30 @@ services:
   api:
     build: ../services/api
     env_file: ../.env
+    environment:
+      - ARTIFACTS_DIR=/artifacts
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
     ports: ["8000:8000"]
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-    volumes: ["../services/api:/app"]
+    volumes:
+      - "../services/api:/app"
+      - "../artifacts:/artifacts"          # shared evidence store (read)
 
   agent:
     build: ../services/agent
     env_file: ../.env
     environment:
       - PYTHONUNBUFFERED=1
+      - ARTIFACTS_DIR=/artifacts
     depends_on:
       redis: { condition: service_started }
       api: { condition: service_started }
     command: python -m agent.worker
-    volumes: ["../services/agent:/app"]
+    volumes:
+      - "../services/agent:/app"
+      - "../artifacts:/artifacts"          # shared evidence store (write)
 
 volumes:
   pgdata:

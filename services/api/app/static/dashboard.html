@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Autonoma — Console</title>
+<style>
+  :root{--bg:#0b0b12;--panel:#14141f;--panel2:#1b1b29;--bd:#26263a;--fg:#e8e8ee;--mut:#9a9ab0;--acc:#6d5efc;--acc2:#8b7dff;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:14px}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:var(--acc);color:#fff}
+  button.ghost{background:transparent;border:1px solid var(--bd);color:var(--fg)}
+  button.sm{padding:5px 10px;font-size:12px}
+  button:disabled{opacity:.5;cursor:default}
+  input,textarea,select{font:inherit;background:#0f0f1a;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:9px}
+  textarea{width:100%;resize:vertical;min-height:64px}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;text-transform:uppercase}
+  .b-queued{background:#33334d;color:#c9c9e6}
+  .b-running{background:#12324f;color:#7fc0ff;animation:pulse 1.2s infinite}
+  .b-passed{background:#0e3d24;color:#5fe39a}
+  .b-failed{background:#4a2a10;color:#f0b46b}
+  .b-error{background:#4a1420;color:#ff8ba0}
+  .b-blocked{background:#432a00;color:#ffc46b}
+  @keyframes pulse{50%{opacity:.55}}
+  #login{max-width:360px;margin:12vh auto;padding:24px;background:var(--panel);border:1px solid var(--bd);border-radius:14px}
+  #login h1{margin:.2em 0 .6em;font-size:22px}
+  #login input{width:100%;margin:6px 0}
+  .row{display:flex;gap:8px}
+  .topbar{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--bd);background:var(--panel)}
+  .brand{font-weight:800}.brand span{color:var(--acc2)}
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:16px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:14px}
+  .card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;color:var(--mut)}
+  .runlist{max-height:64vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
+  .runitem{padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--panel2);cursor:pointer}
+  .runitem:hover{border-color:var(--acc)}
+  .runitem.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+  .runitem .p{font-size:13px;margin-top:4px;color:#cfcfe0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .muted{color:var(--mut)}
+  .tabs{display:flex;gap:6px;margin:12px 0}
+  .tab{padding:6px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--bd);font-size:13px;cursor:pointer}
+  .tab.active{background:var(--acc);border-color:var(--acc);color:#fff}
+  .step{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel2)}
+  .step .hd{display:flex;align-items:center;gap:8px}
+  .step .obs{margin-top:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#b9b9cf;white-space:pre-wrap;background:#0d0d16;border-radius:8px;padding:8px;max-height:150px;overflow:auto}
+  .thumb{margin-top:8px;max-height:120px;border-radius:8px;border:1px solid var(--bd);cursor:zoom-in}
+  .finding{border-left:3px solid;padding:8px 10px;border-radius:8px;background:var(--panel2);margin-bottom:8px}
+  .f-high{border-color:#ff6b81}.f-warning{border-color:#ffc46b}
+  .live{font-family:ui-monospace,monospace;font-size:12px;background:#0d0d16;border:1px solid var(--bd);border-radius:10px;padding:10px;max-height:160px;overflow:auto}
+  .live .ev{padding:1px 0;color:#a9c7ff}
+  .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:50}
+  .lightbox img{max-width:92vw;max-height:92vh;border-radius:10px}
+  .empty{color:var(--mut);text-align:center;padding:40px}
+  video{width:100%;border-radius:10px;background:#000}
+  .hd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
+  .kpi div b{display:block;font-size:18px}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>Autonoma <span class="muted" style="font-size:13px">AI QA Engineer</span></h1>
+  <input id="lg-email" placeholder="email" value="me@example.com"/>
+  <input id="lg-pass" type="password" placeholder="mot de passe" value="password"/>
+  <div class="row" style="margin-top:8px">
+    <button style="flex:1" onclick="auth('login')">Se connecter</button>
+    <button class="ghost" style="flex:1" onclick="auth('register')">Creer un compte</button>
+  </div>
+  <div id="lg-err" class="muted" style="margin-top:8px;color:#ff8ba0"></div>
+</div>
+
+<div id="app" style="display:none">
+  <div class="topbar">
+    <div class="brand">Auto<span>noma</span></div>
+    <div class="muted">Console de pilotage</div>
+    <div style="flex:1"></div>
+    <div class="muted" id="who"></div>
+    <button class="ghost sm" onclick="logout()">Deconnexion</button>
+  </div>
+  <div class="grid">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="card">
+        <h3>Nouveau run</h3>
+        <textarea id="prompt" placeholder="Decris la tache en langage naturel..."></textarea>
+        <label class="row" style="align-items:center;gap:6px;margin:8px 0;font-size:13px">
+          <input type="checkbox" id="auto"/> Auto-approuver les actions risquees
+        </label>
+        <button onclick="createRun()" id="launch">Lancer</button>
+      </div>
+      <div class="card">
+        <h3>Runs</h3>
+        <div class="row" style="margin-bottom:8px">
+          <input id="search" placeholder="Rechercher un prompt..." style="flex:1" oninput="renderRuns()"/>
+          <select id="fstatus" onchange="renderRuns()">
+            <option value="">Tous</option>
+            <option>queued</option><option>running</option><option>passed</option>
+            <option>failed</option><option>error</option>
+          </select>
+        </div>
+        <div class="runlist" id="runs"></div>
+      </div>
+    </div>
+    <div class="card" id="detail">
+      <div class="empty">Selectionne un run a gauche, ou lances-en un nouveau.</div>
+    </div>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox" onclick="this.style.display='none'"><img id="lbimg"/></div>
+
+<script>
+const API = location.origin;
+let token = localStorage.getItem('autonoma_token') || '';
+let runs = [], currentId = null, ws = null, tab = 'timeline', liveEvents = [];
+
+function h(s){return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function badge(s){return '<span class="badge b-'+s+'">'+s+'</span>';}
+
+async function api(path, opts){
+  opts = opts || {};
+  const r = await fetch(API+path, Object.assign({}, opts, {headers: Object.assign({'Authorization':'Bearer '+token,'Content-Type':'application/json'}, opts.headers||{})}));
+  if(r.status===401){ logout(); throw new Error('401'); }
+  return r;
+}
+async function auth(kind){
+  const email=document.getElementById('lg-email').value, password=document.getElementById('lg-pass').value;
+  const r = await fetch(API+'/auth/'+kind, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:password})});
+  if(!r.ok){ document.getElementById('lg-err').textContent = ((await r.json()).detail)||'Echec'; return; }
+  token = (await r.json()).access_token; localStorage.setItem('autonoma_token', token); showApp();
+}
+function logout(){ token=''; localStorage.removeItem('autonoma_token'); document.getElementById('app').style.display='none'; document.getElementById('login').style.display='block'; if(ws)ws.close(); }
+async function showApp(){
+  document.getElementById('login').style.display='none';
+  document.getElementById('app').style.display='block';
+  try{ const me=await (await api('/auth/me')).json(); document.getElementById('who').textContent=me.email+' - '+me.role; }catch(e){return;}
+  loadRuns(); setInterval(loadRuns, 3000);
+}
+async function loadRuns(){ try{ runs = await (await api('/runs')).json(); renderRuns(); }catch(e){} }
+function renderRuns(){
+  const q=(document.getElementById('search').value||'').toLowerCase();
+  const fs=document.getElementById('fstatus').value;
+  const el=document.getElementById('runs'); el.innerHTML='';
+  runs.filter(function(r){return (!q||r.prompt.toLowerCase().includes(q))&&(!fs||r.status===fs);}).forEach(function(r){
+    const d=document.createElement('div'); d.className='runitem'+(r.id===currentId?' active':'');
+    d.onclick=function(){openRun(r.id);};
+    d.innerHTML=badge(r.status)+' <span class="muted" style="font-size:11px">'+r.id.slice(0,8)+'</span><div class="p">'+h(r.prompt)+'</div>';
+    el.appendChild(d);
+  });
+  if(!el.children.length) el.innerHTML='<div class="empty" style="padding:16px">Aucun run</div>';
+}
+async function createRun(){
+  const prompt=document.getElementById('prompt').value.trim(); if(!prompt) return;
+  document.getElementById('launch').disabled=true;
+  try{
+    const r=await (await api('/runs',{method:'POST',body:JSON.stringify({prompt:prompt,auto_approve:document.getElementById('auto').checked})})).json();
+    document.getElementById('prompt').value=''; await loadRuns(); openRun(r.id);
+  } finally { document.getElementById('launch').disabled=false; }
+}
+function openRun(id){
+  currentId=id; tab='timeline'; liveEvents=[]; renderRuns();
+  if(ws) ws.close();
+  const proto = API.startsWith('https')?'wss':'ws';
+  ws = new WebSocket(proto+'://'+location.host+'/ws/runs/'+id+'?token='+encodeURIComponent(token));
+  ws.onmessage=function(m){ const ev=JSON.parse(m.data); liveEvents.push(ev); if(currentId===id){ renderLive(); if(ev.event==='status'||ev.event==='verdict') loadRun(id); } };
+  loadRun(id);
+}
+async function loadRun(id){
+  const r = await (await api('/runs/'+id)).json();
+  if(currentId!==id) return;
+  const media = function(p){ return API+'/runs/'+id+p+'?token='+encodeURIComponent(token); };
+  const steps=r.steps||[], finds=r.findings||[];
+  let body='';
+  if(tab==='timeline'){
+    body = steps.length? steps.map(function(s){ return '<div class="step"><div class="hd">'+badge(s.status)+' <b>'+h(s.action)+'</b> <span class="muted">'+h(s.detail)+'</span></div>'+(s.observation?'<div class="obs">'+h(s.observation)+'</div>':'')+(s.screenshot?'<img class="thumb" src="'+media('/steps/'+s.idx+'/image')+'" onclick="zoom(this.src)"/>':'')+'</div>'; }).join('') : '<div class="empty">Aucun step (encore).</div>';
+  } else if(tab==='findings'){
+    body = finds.length? finds.map(function(f){ return '<div class="finding f-'+f.severity+'"><b>'+h(f.severity)+'</b> - '+h(f.type)+' <span class="muted">(step '+f.step_idx+')</span><div>'+h(f.message)+'</div></div>'; }).join('') : '<div class="empty">Aucun finding.</div>';
+  } else if(tab==='video'){
+    body = r.video_path? '<video controls src="'+media('/video')+'"></video>' : '<div class="empty">Pas de video pour ce run.</div>';
+  } else if(tab==='report'){
+    window._report=reportMd(r);
+    body = '<pre class="obs" style="max-height:none">'+h(window._report)+'</pre><button class="sm" onclick="dlReport()">Telecharger .md</button>';
+  }
+  const actions = (!r.approved? '<button class="sm" onclick="approve(\''+id+'\')">Approuver et relancer</button>' : '') + '<button class="ghost sm" onclick="loadRun(\''+id+'\')">Rafraichir</button>';
+  const liveBlock = liveEvents.length? '<div style="margin-top:12px"><div class="muted" style="font-size:11px;margin-bottom:4px">LIVE</div><div class="live" id="live"></div></div>' : '';
+  const tabsHtml = ['timeline','findings','video','report'].map(function(t){ return '<div class="tab '+(tab===t?'active':'')+'" onclick="setTab(\''+t+'\')">'+t+'</div>'; }).join('');
+  document.getElementById('detail').innerHTML =
+    '<div class="row" style="align-items:center;gap:10px">'+badge(r.status)+'<div style="flex:1"><b>'+h(r.prompt)+'</b></div></div>'+
+    (r.verdict?'<div class="muted" style="margin-top:6px">Verdict : '+h(r.verdict)+'</div>':'')+
+    '<div class="kpi"><div class="muted">steps<b>'+steps.length+'</b></div><div class="muted">findings<b>'+finds.length+'</b></div><div class="muted">approuve<b>'+(r.approved?'oui':'non')+'</b></div></div>'+
+    '<div class="hd-actions">'+actions+'</div>'+liveBlock+
+    '<div class="tabs">'+tabsHtml+'</div><div id="tabbody">'+body+'</div>';
+  renderLive();
+}
+function setTab(t){ tab=t; loadRun(currentId); }
+function renderLive(){ const el=document.getElementById('live'); if(!el)return; el.innerHTML=liveEvents.map(function(e){return '<div class="ev">'+h(JSON.stringify(e))+'</div>';}).join(''); el.scrollTop=el.scrollHeight; }
+async function approve(id){ await api('/runs/'+id+'/approve',{method:'POST'}); liveEvents=[]; loadRun(id); }
+function zoom(src){ document.getElementById('lbimg').src=src; document.getElementById('lightbox').style.display='flex'; }
+function reportMd(r){
+  let m='# Rapport de run\n\nPrompt: '+r.prompt+'\nStatut: '+r.status+'\nVerdict: '+(r.verdict||'-')+'\nApprouve: '+r.approved+'\n\n## Steps\n';
+  (r.steps||[]).forEach(function(s){ m+='\n'+s.idx+'. ['+s.status+'] '+s.action+' - '+s.detail+'\n   '+((s.observation||'').split('\n')[0])+'\n'; });
+  m+='\n## Findings\n'; (r.findings||[]).forEach(function(f){ m+='- ('+f.severity+') '+f.type+' @step'+f.step_idx+': '+f.message+'\n'; });
+  return m;
+}
+function dlReport(){ const b=new Blob([window._report||''],{type:'text/markdown'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='autonoma-report.md'; a.click(); }
+if(token) showApp();
+</script>
+</body>
+</html>

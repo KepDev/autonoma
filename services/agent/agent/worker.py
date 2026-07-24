@@ -30,13 +30,18 @@ async def handle(redis: aioredis.Redis, run_id: str) -> None:
     async def publish(event: dict) -> None:
         await redis.publish(_channel(run_id), json.dumps(event))
 
-    def upload(local_path: str | None, key: str) -> str | None:
+    def ref_for(local_path: str | None) -> str | None:
+        """Return a portable reference the API can serve: an S3 URI when a bucket
+        is configured, otherwise the path relative to the shared artifacts root."""
         if not local_path or not os.path.exists(local_path):
-            return local_path
-        try:
-            return storage.put_file(local_path, f"{run_id}/{key}")
-        except Exception:
-            return local_path  # fall back to the local path on upload failure
+            return None
+        rel = os.path.relpath(local_path, ARTIFACTS_ROOT).replace(os.sep, "/")
+        if storage.name == "s3":
+            try:
+                return storage.put_file(local_path, rel)
+            except Exception:
+                return rel
+        return rel
 
     try:
         run = await db.get_run(conn, run_id)
@@ -53,13 +58,13 @@ async def handle(redis: aioredis.Redis, run_id: str) -> None:
                                 on_step=publish, approved=bool(run["approved"]))
 
         for s in result.steps:
-            shot_ref = upload(s.screenshot, f"shots/step_{s.idx:02d}.png")
+            shot_ref = ref_for(s.screenshot)
             await db.add_step(conn, run_id, s.idx, s.action, s.detail,
                               s.observation, s.status, shot_ref)
         for f in result.findings:
-            shot_ref = upload(f.screenshot, f"shots/step_{f.step_idx:02d}.png")
+            shot_ref = ref_for(f.screenshot)
             await db.add_finding(conn, run_id, f.severity, f.type, f.message, f.step_idx, shot_ref)
-        await db.set_video(conn, run_id, upload(result.video, "session.webm"))
+        await db.set_video(conn, run_id, ref_for(result.video))
 
         final = "passed" if result.passed else "failed"
         await db.set_status(conn, run_id, final, result.verdict)
