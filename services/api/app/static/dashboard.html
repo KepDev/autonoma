@@ -126,7 +126,7 @@ async function api(path, opts){
 async function auth(kind){
   const email=document.getElementById('lg-email').value, password=document.getElementById('lg-pass').value;
   const r = await fetch(API+'/auth/'+kind, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:password})});
-  if(!r.ok){ document.getElementById('lg-err').textContent = ((await r.json()).detail)||'Echec'; return; }
+  if(!r.ok){ let dt='Echec'; try{ const j=await r.json(); dt = (typeof j.detail==='string')? j.detail : (Array.isArray(j.detail)? j.detail.map(function(e){return e.msg||JSON.stringify(e);}).join('; ') : (j.detail? JSON.stringify(j.detail):'Echec')); }catch(e){} document.getElementById('lg-err').textContent = dt; return; }
   token = (await r.json()).access_token; localStorage.setItem('autonoma_token', token); showApp();
 }
 function logout(){ token=''; localStorage.removeItem('autonoma_token'); document.getElementById('app').style.display='none'; document.getElementById('login').style.display='block'; if(ws)ws.close(); }
