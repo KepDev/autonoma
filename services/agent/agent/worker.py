@@ -13,6 +13,7 @@ from agent import db
 from agent.config import config
 from agent.loop import AgentLoop
 from agent.providers import get_provider
+from agent import codegen
 from agent.storage import get_storage
 
 RUN_QUEUE = "autonoma:runs"
@@ -65,6 +66,14 @@ async def handle(redis: aioredis.Redis, run_id: str) -> None:
             shot_ref = ref_for(f.screenshot)
             await db.add_finding(conn, run_id, f.severity, f.type, f.message, f.step_idx, shot_ref)
         await db.set_video(conn, run_id, ref_for(result.video))
+        # Emit a maintainable Playwright project replaying this run.
+        try:
+            codegen.write_project(
+                os.path.join(artifacts_dir, "playwright"), run["prompt"],
+                [{"action": st.action, "detail": st.detail} for st in result.steps],
+                result.verdict)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[worker] codegen failed for {run_id}: {exc}")
 
         final = "passed" if result.passed else "failed"
         await db.set_status(conn, run_id, final, result.verdict)
@@ -72,9 +81,10 @@ async def handle(redis: aioredis.Redis, run_id: str) -> None:
                        "findings": len(result.findings)})
         print(f"[worker] run {run_id} -> {final} ({len(result.findings)} findings): {result.verdict}")
     except Exception as exc:  # noqa: BLE001
-        await db.set_status(conn, run_id, "error", f"{exc}")
-        await publish({"event": "status", "status": "error", "verdict": str(exc)})
-        print(f"[worker] run {run_id} errored: {exc}")
+        msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        await db.set_status(conn, run_id, "error", msg)
+        await publish({"event": "status", "status": "error", "verdict": msg})
+        print(f"[worker] run {run_id} errored: {msg}")
     finally:
         await conn.close()
 

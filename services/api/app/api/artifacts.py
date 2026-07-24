@@ -4,10 +4,12 @@ Media tags (<img>, <video>) cannot send an Authorization header, so these
 endpoints authenticate via a `token` query param (like the WebSocket). Access
 is ownership-scoped and paths are confined to the artifacts root.
 """
+import io
 import os
+import zipfile
 
 from fastapi import APIRouter, HTTPException, Query, status
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -69,3 +71,41 @@ async def step_image(run_id: str, idx: int, token: str = Query("")):
             select(RunStep).where(RunStep.run_id == run_id, RunStep.idx == idx)
         )).scalars().first()
     return _serve(step.screenshot if step else None)
+
+
+def _pw_dir(run_id: str) -> str:
+    return os.path.join(os.path.abspath(settings.artifacts_dir), run_id, "playwright")
+
+
+@router.get("/{run_id}/automation")
+async def automation(run_id: str, token: str = Query("")):
+    """Preview the generated Playwright project (files + contents)."""
+    await _run_for_token(run_id, token)
+    base = _pw_dir(run_id)
+    files = []
+    if os.path.isdir(base):
+        for root, _dirs, names in os.walk(base):
+            for fn in sorted(names):
+                fp = os.path.join(root, fn)
+                rel = os.path.relpath(fp, base).replace(os.sep, "/")
+                with open(fp, encoding="utf-8") as fh:
+                    files.append({"path": rel, "content": fh.read()})
+    return {"files": files}
+
+
+@router.get("/{run_id}/automation.zip")
+async def automation_zip(run_id: str, token: str = Query("")):
+    """Download the generated Playwright project as a zip."""
+    await _run_for_token(run_id, token)
+    base = _pw_dir(run_id)
+    if not os.path.isdir(base):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No automation generated")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for root, _dirs, names in os.walk(base):
+            for fn in names:
+                fp = os.path.join(root, fn)
+                z.write(fp, os.path.relpath(fp, base))
+    buf.seek(0)
+    return Response(buf.read(), media_type="application/zip", headers={
+        "Content-Disposition": f"attachment; filename=autonoma-{run_id[:8]}-playwright.zip"})

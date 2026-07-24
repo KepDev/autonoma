@@ -42,6 +42,7 @@ class BrowserTool:
     async def navigate(self, url: str) -> str:
         assert self.page
         await self.page.goto(url, wait_until="domcontentloaded")
+        await self.page.wait_for_timeout(900)  # let the page paint (nicer video)
         return f"navigated to {self.page.url}"
 
     async def click(self, target: str) -> str:
@@ -64,6 +65,7 @@ class BrowserTool:
         """Compact text + accessibility snapshot for the LLM to reason on."""
         assert self.page
         title = await self.page.title()
+        await self.page.wait_for_timeout(400)
         body = await self.page.inner_text("body")
         ax_lines: list[str] = []
         try:

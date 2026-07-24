@@ -22,6 +22,8 @@ PLANNER_SYSTEM = (
     "For 'navigate', detail MUST be ONLY the absolute URL (starting with http:// or https://). "
     "For 'type', detail is 'css_selector = text to type'. "
     "For 'click', detail is a CSS selector or the visible text of the control. "
+    "Always end with an 'assert' step whose detail states the CONCRETE expected "
+    "text or a CSS selector to verify (e.g. \"title contains 'X'\" or \"class=foo\"). "
     "Output ONLY the JSON array, no prose, no explanation."
 )
 VALIDATOR_SYSTEM = (

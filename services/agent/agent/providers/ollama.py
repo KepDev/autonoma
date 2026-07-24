@@ -16,7 +16,7 @@ class OllamaProvider:
                 {"role": "user", "content": user},
             ],
         }
-        async with httpx.AsyncClient(timeout=120) as client:
+        async with httpx.AsyncClient(timeout=180) as client:
             r = await client.post(f"{config.ollama_base_url}/api/chat", json=payload)
             r.raise_for_status()
             return r.json()["message"]["content"]

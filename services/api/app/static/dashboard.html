@@ -180,10 +180,12 @@ async function loadRun(id){
   } else if(tab==='report'){
     window._report=reportMd(r);
     body = '<pre class="obs" style="max-height:none">'+h(window._report)+'</pre><button class="sm" onclick="dlReport()">Telecharger .md</button>';
+  } else if(tab==='automation'){
+    body = '<div id="autobox" class="muted">Chargement du framework Playwright...</div>';
   }
   const actions = (!r.approved? '<button class="sm" onclick="approve(\''+id+'\')">Approuver et relancer</button>' : '') + '<button class="ghost sm" onclick="loadRun(\''+id+'\')">Rafraichir</button>';
   const liveBlock = liveEvents.length? '<div style="margin-top:12px"><div class="muted" style="font-size:11px;margin-bottom:4px">LIVE</div><div class="live" id="live"></div></div>' : '';
-  const tabsHtml = ['timeline','findings','video','report'].map(function(t){ return '<div class="tab '+(tab===t?'active':'')+'" onclick="setTab(\''+t+'\')">'+t+'</div>'; }).join('');
+  const tabsHtml = ['timeline','findings','video','report','automation'].map(function(t){ return '<div class="tab '+(tab===t?'active':'')+'" onclick="setTab(\''+t+'\')">'+t+'</div>'; }).join('');
   document.getElementById('detail').innerHTML =
     '<div class="row" style="align-items:center;gap:10px">'+badge(r.status)+'<div style="flex:1"><b>'+h(r.prompt)+'</b></div></div>'+
     (r.verdict?'<div class="muted" style="margin-top:6px">Verdict : '+h(r.verdict)+'</div>':'')+
@@ -191,6 +193,18 @@ async function loadRun(id){
     '<div class="hd-actions">'+actions+'</div>'+liveBlock+
     '<div class="tabs">'+tabsHtml+'</div><div id="tabbody">'+body+'</div>';
   renderLive();
+  if(tab==='automation') loadAutomation(id);
+}
+async function loadAutomation(id){
+  const box=document.getElementById('autobox'); if(!box) return;
+  try{
+    const data = await (await api('/runs/'+id+'/automation?token='+encodeURIComponent(token))).json();
+    if(!data.files || !data.files.length){ box.innerHTML='<div class="empty">Aucun framework genere pour ce run.</div>'; return; }
+    const zipUrl = API+'/runs/'+id+'/automation.zip?token='+encodeURIComponent(token);
+    let html = '<div style="margin-bottom:10px"><a href="'+zipUrl+'"><button class="sm">Telecharger le projet Playwright (.zip)</button></a> <span class="muted">'+data.files.length+' fichiers</span></div>';
+    data.files.forEach(function(f){ html += '<div class="muted" style="font-size:12px;margin:10px 0 4px">'+h(f.path)+'</div><pre class="obs" style="max-height:320px">'+h(f.content)+'</pre>'; });
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML='<div class="empty">Erreur de chargement.</div>'; }
 }
 function setTab(t){ tab=t; loadRun(currentId); }
 function renderLive(){ const el=document.getElementById('live'); if(!el)return; el.innerHTML=liveEvents.map(function(e){return '<div class="ev">'+h(JSON.stringify(e))+'</div>';}).join(''); el.scrollTop=el.scrollHeight; }
