@@ -30,6 +30,8 @@ services:
   agent:
     build: ../services/agent
     env_file: ../.env
+    environment:
+      - PYTHONUNBUFFERED=1
     depends_on:
       redis: { condition: service_started }
       api: { condition: service_started }
