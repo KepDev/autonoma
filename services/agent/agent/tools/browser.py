@@ -77,7 +77,7 @@ class BrowserTool:
 
     async def screenshot(self, path: str) -> str:
         assert self.page
-        await self.page.screenshot(path=path, full_page=True)
+        await self.page.screenshot(path=path, full_page=False)  # viewport = matches the video + non-blank poster
         return path
 
     async def stop(self) -> None:

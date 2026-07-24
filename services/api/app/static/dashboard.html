@@ -176,7 +176,7 @@ async function loadRun(id){
   } else if(tab==='findings'){
     body = finds.length? finds.map(function(f){ return '<div class="finding f-'+f.severity+'"><b>'+h(f.severity)+'</b> - '+h(f.type)+' <span class="muted">(step '+f.step_idx+')</span><div>'+h(f.message)+'</div></div>'; }).join('') : '<div class="empty">Aucun finding.</div>';
   } else if(tab==='video'){
-    body = r.video_path? '<video controls autoplay muted loop playsinline poster="'+media('/steps/0/image')+'" src="'+media('/video')+'" style="max-height:70vh"></video><div class="muted" style="font-size:12px;margin-top:6px">Lecture auto (muet). Poster = 1re capture du run.</div>' : '<div class="empty">Pas de video pour ce run.</div>';
+    body = r.video_path? '<video controls preload="none" poster="'+media('/steps/0/image')+'" src="'+media('/video')+'" style="max-height:70vh;width:100%"></video><div class="muted" style="font-size:12px;margin-top:6px">Poster = capture du run. Clique play pour la vidéo de session (~3-4 s).</div>' : '<div class="empty">Pas de video pour ce run.</div>';
   } else if(tab==='report'){
     window._report=reportMd(r);
     body = '<pre class="obs" style="max-height:none">'+h(window._report)+'</pre><button class="sm" onclick="dlReport()">Telecharger .md</button>';
