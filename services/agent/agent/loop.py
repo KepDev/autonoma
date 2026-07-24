@@ -79,7 +79,7 @@ class AgentLoop:
         return await browser.read()
 
     async def execute(self, steps: list[dict], browser: BrowserTool,
-                      shots_dir: str | None = None) -> list[StepResult]:
+                      shots_dir: str | None = None, on_step=None) -> list[StepResult]:
         results: list[StepResult] = []
         for i, step in enumerate(steps):
             action, detail = step.get("action", "read"), step.get("detail", "")
@@ -99,7 +99,11 @@ class AgentLoop:
                     await browser.screenshot(shot)
                 except Exception:
                     shot = None
-            results.append(StepResult(i, action, detail, obs, status, shot, attempts))
+            sr = StepResult(i, action, detail, obs, status, shot, attempts)
+            results.append(sr)
+            if on_step is not None:
+                await on_step({"idx": sr.idx, "action": sr.action, "detail": sr.detail,
+                               "status": sr.status, "screenshot": sr.screenshot})
         return results
 
     async def validate(self, goal: str, results: list[StepResult]) -> tuple[bool, str]:
@@ -112,7 +116,7 @@ class AgentLoop:
         except (ValueError, json.JSONDecodeError):
             return False, "validator could not parse a verdict"
 
-    async def run(self, goal: str, artifacts_dir: str | None = None) -> RunResult:
+    async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None) -> RunResult:
         shots_dir = None
         if artifacts_dir:
             shots_dir = os.path.join(artifacts_dir, "shots")
@@ -121,8 +125,10 @@ class AgentLoop:
         await browser.start(headless=True, video_dir=artifacts_dir)
         try:
             steps = await self.plan(goal)
-            results = await self.execute(steps, browser, shots_dir)
+            results = await self.execute(steps, browser, shots_dir, on_step)
             passed, verdict = await self.validate(goal, results)
+            if on_step is not None:
+                await on_step({"event": "verdict", "passed": passed, "verdict": verdict})
         finally:
             await browser.stop()
         return RunResult(passed=passed, verdict=verdict, steps=results, video=browser.video_path)
