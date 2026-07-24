@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+# Node
+node_modules/
+.next/
+out/
+# Env & secrets
+.env
+.env.local
+*.local
+# Artifacts
+artifacts/
+*.log
+# OS
+.DS_Store
+Thumbs.db
