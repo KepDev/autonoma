@@ -15,6 +15,12 @@ async def get_run(conn: asyncpg.Connection, run_id: str) -> asyncpg.Record | Non
         "SELECT id, prompt, status, approved FROM runs WHERE id = $1", run_id)
 
 
+async def clear_artifacts(conn: asyncpg.Connection, run_id: str) -> None:
+    """Remove prior steps/findings so a re-run (e.g. after approval) is clean."""
+    await conn.execute("DELETE FROM run_steps WHERE run_id = $1", run_id)
+    await conn.execute("DELETE FROM findings WHERE run_id = $1", run_id)
+
+
 async def set_status(conn: asyncpg.Connection, run_id: str, status: str,
                      verdict: str | None = None) -> None:
     await conn.execute(

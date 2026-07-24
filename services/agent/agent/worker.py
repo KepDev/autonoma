@@ -43,6 +43,7 @@ async def handle(redis: aioredis.Redis, run_id: str) -> None:
         if run is None:
             return
         await db.set_status(conn, run_id, "running")
+        await db.clear_artifacts(conn, run_id)  # idempotent re-runs (approval flow)
         await publish({"event": "status", "status": "running"})
         artifacts_dir = os.path.join(ARTIFACTS_ROOT, run_id)
         os.makedirs(artifacts_dir, exist_ok=True)
