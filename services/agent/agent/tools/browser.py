@@ -42,7 +42,7 @@ class BrowserTool:
     async def navigate(self, url: str) -> str:
         assert self.page
         await self.page.goto(url, wait_until="domcontentloaded")
-        await self.page.wait_for_timeout(900)  # let the page paint (nicer video)
+        await self.page.wait_for_timeout(1500)  # let the page paint (nicer video)
         return f"navigated to {self.page.url}"
 
     async def click(self, target: str) -> str:

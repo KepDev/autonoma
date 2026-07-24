@@ -155,15 +155,18 @@ class AgentLoop:
         if artifacts_dir:
             shots_dir = os.path.join(artifacts_dir, "shots")
             os.makedirs(shots_dir, exist_ok=True)
+        # Plan BEFORE opening the browser and validate AFTER closing it, so the
+        # recorded video spans only the real browser interaction (no long blank
+        # frames while the LLM is thinking).
+        steps = await self.plan(goal)
         browser = BrowserTool()
         await browser.start(headless=True, video_dir=artifacts_dir)
         try:
-            steps = await self.plan(goal)
             results = await self.execute(steps, browser, shots_dir, on_step, approved)
-            passed, verdict = await self.validate(goal, results)
-            if on_step is not None:
-                await on_step({"event": "verdict", "passed": passed, "verdict": verdict})
         finally:
             await browser.stop()
+        passed, verdict = await self.validate(goal, results)
+        if on_step is not None:
+            await on_step({"event": "verdict", "passed": passed, "verdict": verdict})
         return RunResult(passed=passed, verdict=verdict, steps=results,
                          video=browser.video_path, findings=self._findings(results))
