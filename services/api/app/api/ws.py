@@ -26,11 +26,18 @@ async def ws_run(websocket: WebSocket, run_id: str, token: str = "") -> None:
     if user_id is None:
         await websocket.close(code=4401)
         return
-    # Ownership check.
+    # Ownership check (admin access is scoped to the same org, never global).
     async with SessionLocal() as db:
         run = await db.get(Run, run_id)
         user = await db.get(User, user_id)
-        if run is None or user is None or (run.user_id != user.id and user.role != "admin"):
+        owner_ok = False
+        if run is not None and user is not None:
+            if run.user_id == user.id:
+                owner_ok = True
+            elif user.role == "admin" and user.org_id is not None and run.user_id:
+                owner = await db.get(User, run.user_id)
+                owner_ok = owner is not None and owner.org_id == user.org_id
+        if not owner_ok:
             await websocket.close(code=4404)
             return
 

@@ -1,7 +1,7 @@
-"""Runs API: create a natural-language task and enqueue it for the agent worker.
+"""Runs API: create a natural-language task, enqueue it, approve risky runs.
 
-Runs are scoped to the authenticated user. Live step updates are streamed over
-the WebSocket in app/api/ws.py (channel autonoma:run:<id>).
+Runs are scoped to the authenticated user. Live step updates stream over the
+WebSocket in app/api/ws.py. Risky steps are blocked unless the run is approved.
 """
 import json
 
@@ -14,16 +14,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user
-from app.models import Run, RunStep, User
+from app.models import Finding, Run, RunStep, User
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
 RUN_QUEUE = "autonoma:runs"
 
 
+async def _enqueue(run_id: str) -> None:
+    redis = aioredis.from_url(settings.redis_url)
+    await redis.rpush(RUN_QUEUE, json.dumps({"run_id": run_id}))
+    await redis.aclose()
+
+
 class CreateRun(BaseModel):
     prompt: str
     project_id: str | None = None
+    auto_approve: bool = False
 
 
 class RunOut(BaseModel):
@@ -36,16 +43,27 @@ class RunOut(BaseModel):
 @router.post("", response_model=RunOut)
 async def create_run(body: CreateRun, db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_current_user)) -> RunOut:
-    run = Run(prompt=body.prompt, project_id=body.project_id, user_id=user.id, status="queued")
+    run = Run(prompt=body.prompt, project_id=body.project_id, user_id=user.id,
+              approved=body.auto_approve, status="queued")
     db.add(run)
     await db.commit()
     await db.refresh(run)
-
-    redis = aioredis.from_url(settings.redis_url)
-    await redis.rpush(RUN_QUEUE, json.dumps({"run_id": run.id}))
-    await redis.aclose()
-
+    await _enqueue(run.id)
     return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+
+
+async def _owned_run(run_id: str, db: AsyncSession, user: User) -> Run:
+    run = await db.get(Run, run_id)
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
+    if run.user_id == user.id:
+        return run
+    # An admin may see runs of users in their OWN org — never across orgs.
+    if user.role == "admin" and run.user_id is not None:
+        owner = await db.get(User, run.user_id)
+        if owner is not None and owner.org_id == user.org_id and user.org_id is not None:
+            return run
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
 
 
 @router.get("", response_model=list[RunOut])
@@ -56,24 +74,41 @@ async def list_runs(db: AsyncSession = Depends(get_db),
     return [RunOut(id=r.id, prompt=r.prompt, status=r.status, verdict=r.verdict) for r in rows]
 
 
+@router.post("/{run_id}/approve", response_model=RunOut)
+async def approve_run(run_id: str, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_current_user)) -> RunOut:
+    """Approve a run's risky actions and re-run it end-to-end."""
+    run = await _owned_run(run_id, db, user)
+    run.approved = True
+    run.status = "queued"
+    await db.commit()
+    await _enqueue(run.id)
+    return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+
+
 @router.get("/{run_id}")
 async def get_run(run_id: str, db: AsyncSession = Depends(get_db),
                   user: User = Depends(get_current_user)) -> dict:
-    run = await db.get(Run, run_id)
-    if run is None or (run.user_id != user.id and user.role != "admin"):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
-    steps = (
-        await db.execute(select(RunStep).where(RunStep.run_id == run_id).order_by(RunStep.idx))
-    ).scalars().all()
+    run = await _owned_run(run_id, db, user)
+    steps = (await db.execute(
+        select(RunStep).where(RunStep.run_id == run_id).order_by(RunStep.idx))).scalars().all()
+    findings = (await db.execute(
+        select(Finding).where(Finding.run_id == run_id).order_by(Finding.step_idx))).scalars().all()
     return {
         "id": run.id,
         "prompt": run.prompt,
         "status": run.status,
         "verdict": run.verdict,
+        "approved": run.approved,
         "video_path": run.video_path,
         "steps": [
             {"idx": s.idx, "action": s.action, "detail": s.detail,
              "observation": s.observation, "screenshot": s.screenshot, "status": s.status}
             for s in steps
+        ],
+        "findings": [
+            {"severity": f.severity, "type": f.type, "message": f.message,
+             "step_idx": f.step_idx, "screenshot": f.screenshot}
+            for f in findings
         ],
     }

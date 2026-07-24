@@ -11,7 +11,8 @@ async def connect() -> asyncpg.Connection:
 
 
 async def get_run(conn: asyncpg.Connection, run_id: str) -> asyncpg.Record | None:
-    return await conn.fetchrow("SELECT id, prompt, status FROM runs WHERE id = $1", run_id)
+    return await conn.fetchrow(
+        "SELECT id, prompt, status, approved FROM runs WHERE id = $1", run_id)
 
 
 async def set_status(conn: asyncpg.Connection, run_id: str, status: str,
@@ -22,9 +23,9 @@ async def set_status(conn: asyncpg.Connection, run_id: str, status: str,
     )
 
 
-async def set_video(conn: asyncpg.Connection, run_id: str, video_path: str | None) -> None:
-    if video_path:
-        await conn.execute("UPDATE runs SET video_path = $2 WHERE id = $1", run_id, video_path)
+async def set_video(conn: asyncpg.Connection, run_id: str, video_ref: str | None) -> None:
+    if video_ref:
+        await conn.execute("UPDATE runs SET video_path = $2 WHERE id = $1", run_id, video_ref)
 
 
 async def add_step(conn: asyncpg.Connection, run_id: str, idx: int, action: str,
@@ -34,4 +35,13 @@ async def add_step(conn: asyncpg.Connection, run_id: str, idx: int, action: str,
         """INSERT INTO run_steps (id, run_id, idx, action, detail, observation, screenshot, status)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)""",
         str(uuid.uuid4()), run_id, idx, action, detail, observation, screenshot, status,
+    )
+
+
+async def add_finding(conn: asyncpg.Connection, run_id: str, severity: str, ftype: str,
+                      message: str, step_idx: int, screenshot: str | None = None) -> None:
+    await conn.execute(
+        """INSERT INTO findings (id, run_id, severity, type, message, step_idx, screenshot)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)""",
+        str(uuid.uuid4()), run_id, severity, ftype, message, step_idx, screenshot,
     )

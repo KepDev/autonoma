@@ -1,7 +1,8 @@
 """Agent loop: Planner -> Executor -> Validator -> Report.
 
-Phase 2: accessibility-grounded observations, bounded per-step retries, and
-evidence capture (per-step screenshots + a full session video).
+Phase 2: accessibility-grounded observations, bounded per-step retries, evidence
+capture (per-step screenshots + session video), human-approval gating on risky
+steps, and structured findings (bugs) in the report.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 
 from agent.providers.base import LLMProvider
+from agent.risk import is_risky
 from agent.tools.browser import BrowserTool
 
 PLANNER_SYSTEM = (
@@ -47,11 +49,21 @@ class StepResult:
 
 
 @dataclass
+class Finding:
+    severity: str
+    type: str
+    message: str
+    step_idx: int
+    screenshot: str | None = None
+
+
+@dataclass
 class RunResult:
     passed: bool
     verdict: str
     steps: list[StepResult] = field(default_factory=list)
     video: str | None = None
+    findings: list[Finding] = field(default_factory=list)
 
 
 class AgentLoop:
@@ -75,22 +87,28 @@ class AgentLoop:
         if action == "type":
             sel, _, text = detail.partition("=")
             return await browser.type_text(sel.strip(), text.strip())
-        # read / assert / unknown -> observe
         return await browser.read()
 
     async def execute(self, steps: list[dict], browser: BrowserTool,
-                      shots_dir: str | None = None, on_step=None) -> list[StepResult]:
+                      shots_dir: str | None = None, on_step=None,
+                      approved: bool = False) -> list[StepResult]:
         results: list[StepResult] = []
         for i, step in enumerate(steps):
             action, detail = step.get("action", "read"), step.get("detail", "")
+            if is_risky(action, detail) and not approved:
+                results.append(StepResult(i, action, detail,
+                                          "blocked: requires human approval", "blocked"))
+                if on_step is not None:
+                    await on_step({"idx": i, "action": action, "detail": detail, "status": "blocked"})
+                continue
             obs, status, attempts = "", "ok", 0
-            for attempt in range(1, self.max_retries + 2):  # 1 try + N retries
+            for attempt in range(1, self.max_retries + 2):
                 attempts = attempt
                 try:
                     obs = await self._do(action, detail, browser)
                     status = "ok"
                     break
-                except Exception as exc:  # noqa: BLE001  keep the run alive
+                except Exception as exc:  # noqa: BLE001
                     obs, status = f"error: {exc}", "error"
             shot = None
             if shots_dir:
@@ -106,7 +124,20 @@ class AgentLoop:
                                "status": sr.status, "screenshot": sr.screenshot})
         return results
 
+    @staticmethod
+    def _findings(results: list[StepResult]) -> list[Finding]:
+        out: list[Finding] = []
+        for r in results:
+            if r.status == "error":
+                out.append(Finding("high", "step_error", r.observation[:300], r.idx, r.screenshot))
+            elif r.status == "blocked":
+                out.append(Finding("warning", "approval_required",
+                                   f"Step '{r.action}' needs human approval: {r.detail}", r.idx, r.screenshot))
+        return out
+
     async def validate(self, goal: str, results: list[StepResult]) -> tuple[bool, str]:
+        if any(r.status == "blocked" for r in results):
+            return False, "Blocked: one or more steps require human approval."
         obs = "\n".join(f"[{r.action}] {r.observation[:400]}" for r in results)
         raw = await self.provider.complete(VALIDATOR_SYSTEM, f"GOAL: {goal}\n\nOBSERVATIONS:\n{obs}")
         try:
@@ -116,7 +147,8 @@ class AgentLoop:
         except (ValueError, json.JSONDecodeError):
             return False, "validator could not parse a verdict"
 
-    async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None) -> RunResult:
+    async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None,
+                  approved: bool = False) -> RunResult:
         shots_dir = None
         if artifacts_dir:
             shots_dir = os.path.join(artifacts_dir, "shots")
@@ -125,10 +157,11 @@ class AgentLoop:
         await browser.start(headless=True, video_dir=artifacts_dir)
         try:
             steps = await self.plan(goal)
-            results = await self.execute(steps, browser, shots_dir, on_step)
+            results = await self.execute(steps, browser, shots_dir, on_step, approved)
             passed, verdict = await self.validate(goal, results)
             if on_step is not None:
                 await on_step({"event": "verdict", "passed": passed, "verdict": verdict})
         finally:
             await browser.stop()
-        return RunResult(passed=passed, verdict=verdict, steps=results, video=browser.video_path)
+        return RunResult(passed=passed, verdict=verdict, steps=results,
+                         video=browser.video_path, findings=self._findings(results))
