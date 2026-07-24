@@ -7,6 +7,7 @@ goal was met. Real grounding, retries and memory are the next steps.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 
 from agent.providers.base import LLMProvider
@@ -15,12 +16,23 @@ from agent.tools.browser import BrowserTool
 PLANNER_SYSTEM = (
     "You are a QA planner. Given a goal, output a JSON array of steps. "
     "Each step is an object: {\"action\": one of [navigate, click, type, read, assert], "
-    "\"detail\": string}. Output ONLY the JSON array, no prose."
+    "\"detail\": string}. "
+    "For 'navigate', detail MUST be ONLY the absolute URL (starting with http:// or https://), "
+    "nothing else. For 'type', detail is 'css_selector = text to type'. "
+    "Output ONLY the JSON array, no prose, no explanation."
 )
 VALIDATOR_SYSTEM = (
     "You are a QA validator. Given the goal and the observations, answer strictly as JSON: "
     "{\"passed\": true|false, \"verdict\": short explanation}."
 )
+
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+
+
+def _extract_url(detail: str) -> str:
+    """Pull the first absolute URL out of a possibly chatty detail string."""
+    m = _URL_RE.search(detail or "")
+    return m.group(0) if m else (detail or "").strip()
 
 
 @dataclass
@@ -58,7 +70,7 @@ class AgentLoop:
             action, detail = step.get("action", "read"), step.get("detail", "")
             try:
                 if action == "navigate":
-                    obs = await browser.navigate(detail)
+                    obs = await browser.navigate(_extract_url(detail))
                 elif action == "click":
                     obs = await browser.click(detail)
                 elif action == "type":
