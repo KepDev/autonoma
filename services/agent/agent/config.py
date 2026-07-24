@@ -8,6 +8,7 @@ class Config:
     ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     ollama_model = os.getenv("OLLAMA_MODEL", "qwen3:1.7b")
     anthropic_api_key = os.getenv("ANTHROPIC_API_KEY", "")
+    anthropic_model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5")
 
 
 config = Config()

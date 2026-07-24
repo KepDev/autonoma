@@ -65,9 +65,10 @@ async def get_run(run_id: str, db: AsyncSession = Depends(get_db)) -> dict:
         "prompt": run.prompt,
         "status": run.status,
         "verdict": run.verdict,
+        "video_path": run.video_path,
         "steps": [
             {"idx": s.idx, "action": s.action, "detail": s.detail,
-             "observation": s.observation, "status": s.status}
+             "observation": s.observation, "screenshot": s.screenshot, "status": s.status}
             for s in steps
         ],
     }

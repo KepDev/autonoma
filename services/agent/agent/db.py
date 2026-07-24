@@ -22,10 +22,16 @@ async def set_status(conn: asyncpg.Connection, run_id: str, status: str,
     )
 
 
+async def set_video(conn: asyncpg.Connection, run_id: str, video_path: str | None) -> None:
+    if video_path:
+        await conn.execute("UPDATE runs SET video_path = $2 WHERE id = $1", run_id, video_path)
+
+
 async def add_step(conn: asyncpg.Connection, run_id: str, idx: int, action: str,
-                   detail: str, observation: str, status: str = "ok") -> None:
+                   detail: str, observation: str, status: str = "ok",
+                   screenshot: str | None = None) -> None:
     await conn.execute(
-        """INSERT INTO run_steps (id, run_id, idx, action, detail, observation, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)""",
-        str(uuid.uuid4()), run_id, idx, action, detail, observation, status,
+        """INSERT INTO run_steps (id, run_id, idx, action, detail, observation, screenshot, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)""",
+        str(uuid.uuid4()), run_id, idx, action, detail, observation, screenshot, status,
     )

@@ -1,34 +1,59 @@
 """Computer Use — browser tool (Playwright).
 
-Grounding is DOM/accessibility-first (reliable, cheap). A vision fallback
+Grounding is DOM/accessibility-first (reliable, cheap). Records a video of the
+whole session and per-step screenshots for replay/evidence. A vision fallback
 (screenshot -> vision model -> coordinates) is planned for cases the DOM can't
-express (canvas, non-semantic apps). Playwright records video for replay.
+express (canvas, non-semantic apps).
 """
 from __future__ import annotations
 
-from playwright.async_api import Browser, Page, async_playwright
+from playwright.async_api import Browser, BrowserContext, Page, async_playwright
+
+
+def _compact_ax(node: dict | None, out: list[str], limit: int = 40) -> None:
+    """Flatten an accessibility tree into 'role: name' lines the LLM can ground on."""
+    if node is None or len(out) >= limit:
+        return
+    role, name = node.get("role"), (node.get("name") or "").strip()
+    if role in {"button", "link", "textbox", "checkbox", "combobox", "heading",
+                "menuitem", "tab", "searchbox"} and name:
+        out.append(f"{role}: {name}")
+    for child in node.get("children", []):
+        _compact_ax(child, out, limit)
 
 
 class BrowserTool:
     def __init__(self) -> None:
         self._pw = None
         self._browser: Browser | None = None
+        self._ctx: BrowserContext | None = None
         self.page: Page | None = None
+        self.video_path: str | None = None
 
-    async def start(self, headless: bool = True) -> None:
+    async def start(self, headless: bool = True, video_dir: str | None = None) -> None:
         self._pw = await async_playwright().start()
         self._browser = await self._pw.chromium.launch(headless=headless)
-        self.page = await self._browser.new_page()
+        self._ctx = await self._browser.new_context(
+            record_video_dir=video_dir if video_dir else None,
+            viewport={"width": 1280, "height": 800},
+        )
+        self.page = await self._ctx.new_page()
 
     async def navigate(self, url: str) -> str:
         assert self.page
         await self.page.goto(url, wait_until="domcontentloaded")
         return f"navigated to {self.page.url}"
 
-    async def click(self, selector: str) -> str:
+    async def click(self, target: str) -> str:
+        """Try a CSS selector first; fall back to role/text grounding."""
         assert self.page
-        await self.page.click(selector, timeout=10_000)
-        return f"clicked {selector}"
+        try:
+            await self.page.click(target, timeout=5_000)
+            return f"clicked selector {target}"
+        except Exception:
+            loc = self.page.get_by_text(target, exact=False).first
+            await loc.click(timeout=5_000)
+            return f"clicked by text {target!r}"
 
     async def type_text(self, selector: str, text: str) -> str:
         assert self.page
@@ -36,11 +61,17 @@ class BrowserTool:
         return f"typed into {selector}"
 
     async def read(self) -> str:
-        """Return a compact text snapshot of the page for the LLM to reason on."""
+        """Compact text + accessibility snapshot for the LLM to reason on."""
         assert self.page
         title = await self.page.title()
         body = await self.page.inner_text("body")
-        return f"title={title}\n{body[:2000]}"
+        ax_lines: list[str] = []
+        try:
+            _compact_ax(await self.page.accessibility.snapshot(), ax_lines)
+        except Exception:
+            pass
+        ax = "\n".join(ax_lines)
+        return f"title={title}\n[ACCESSIBILITY]\n{ax}\n[TEXT]\n{body[:1500]}"
 
     async def screenshot(self, path: str) -> str:
         assert self.page
@@ -48,6 +79,15 @@ class BrowserTool:
         return path
 
     async def stop(self) -> None:
+        # Close the context first so Playwright finalizes the video file.
+        if self._ctx:
+            page = self.page
+            await self._ctx.close()
+            if page and page.video:
+                try:
+                    self.video_path = await page.video.path()
+                except Exception:
+                    self.video_path = None
         if self._browser:
             await self._browser.close()
         if self._pw:
