@@ -98,6 +98,19 @@ async def verify_run(run_id: str, db: AsyncSession = Depends(get_db),
     return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
 
 
+@router.post("/{run_id}/autofix", response_model=RunOut)
+async def autofix_run(run_id: str, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_current_user)) -> RunOut:
+    """Generate + auto-repair the test until a deterministic green test is produced."""
+    run = await _owned_run(run_id, db, user)
+    run.autofix_status = "running"
+    run.autofix_detail = None
+    run.autofix_attempts = 0
+    await db.commit()
+    await _enqueue(run.id, kind="autofix")
+    return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+
+
 @router.get("/{run_id}")
 async def get_run(run_id: str, db: AsyncSession = Depends(get_db),
                   user: User = Depends(get_current_user)) -> dict:
@@ -114,6 +127,9 @@ async def get_run(run_id: str, db: AsyncSession = Depends(get_db),
         "approved": run.approved,
         "verify_status": run.verify_status,
         "verify_detail": run.verify_detail,
+        "autofix_status": run.autofix_status,
+        "autofix_detail": run.autofix_detail,
+        "autofix_attempts": run.autofix_attempts,
         "video_path": run.video_path,
         "steps": [
             {"idx": s.idx, "action": s.action, "detail": s.detail,

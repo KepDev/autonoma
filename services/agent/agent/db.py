@@ -41,6 +41,14 @@ async def set_verify(conn: asyncpg.Connection, run_id: str, status: str,
         run_id, status, detail)
 
 
+async def set_autofix(conn: asyncpg.Connection, run_id: str, status: str,
+                      detail: str | None = None, attempts: int | None = None) -> None:
+    await conn.execute(
+        "UPDATE runs SET autofix_status = $2, autofix_detail = COALESCE($3, autofix_detail), "
+        "autofix_attempts = COALESCE($4, autofix_attempts) WHERE id = $1",
+        run_id, status, detail, attempts)
+
+
 async def add_step(conn: asyncpg.Connection, run_id: str, idx: int, action: str,
                    detail: str, observation: str, status: str = "ok",
                    screenshot: str | None = None) -> None:

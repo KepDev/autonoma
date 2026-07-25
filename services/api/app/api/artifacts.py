@@ -83,13 +83,19 @@ async def automation(run_id: str, token: str = Query("")):
     await _run_for_token(run_id, token)
     base = _pw_dir(run_id)
     files = []
+    _skip = {"node_modules", "test-results", "playwright-report", ".cache"}
     if os.path.isdir(base):
-        for root, _dirs, names in os.walk(base):
+        for root, dirs, names in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in _skip]  # don't descend into deps/output
             for fn in sorted(names):
                 fp = os.path.join(root, fn)
                 rel = os.path.relpath(fp, base).replace(os.sep, "/")
-                with open(fp, encoding="utf-8") as fh:
-                    files.append({"path": rel, "content": fh.read()})
+                try:
+                    with open(fp, encoding="utf-8") as fh:
+                        content = fh.read()
+                except (UnicodeDecodeError, OSError):
+                    continue  # skip binaries / unreadable files
+                files.append({"path": rel, "content": content})
     return {"files": files}
 
 
@@ -102,7 +108,9 @@ async def automation_zip(run_id: str, token: str = Query("")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No automation generated")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, _dirs, names in os.walk(base):
+        _skip = {"node_modules", "test-results", "playwright-report", ".cache"}
+        for root, dirs, names in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in _skip]
             for fn in names:
                 fp = os.path.join(root, fn)
                 z.write(fp, os.path.relpath(fp, base))

@@ -45,6 +45,21 @@ class BrowserTool:
         await self.page.wait_for_timeout(1500)  # let the page paint (nicer video)
         return f"navigated to {self.page.url}"
 
+    async def _stable_selector(self, loc):
+        """Read a deterministic selector (#id, [data-testid], [name]) from the
+        element a fuzzy locator resolved to, so the GENERATED test uses an exact
+        locator guaranteed to match (we just interacted with that element)."""
+        try:
+            el = loc.first
+            for attr, fmt in (("id", "#{}"), ("data-testid", '[data-testid="{}"]'),
+                              ("name", '[name="{}"]')):
+                v = await el.get_attribute(attr)
+                if v:
+                    return fmt.format(v)
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
     async def click(self, target: str) -> str:
         """Click `target`, resolving imperfect selectors from a small model.
         Returns the selector that actually worked so the generated test uses a
@@ -69,11 +84,13 @@ class BrowserTool:
                     await self.page.click(val, timeout=8_000)
                     resolved = val
                 elif kind == "text":
-                    await self.page.get_by_text(val, exact=False).first.click(timeout=6_000)
-                    resolved = "text=" + val
+                    loc = self.page.get_by_text(val, exact=False).first
+                    await loc.click(timeout=6_000)
+                    resolved = await self._stable_selector(loc) or ("text=" + val)
                 else:  # role
-                    await self.page.get_by_role("button").first.click(timeout=6_000)
-                    resolved = "role=button"
+                    loc = self.page.get_by_role("button").first
+                    await loc.click(timeout=6_000)
+                    resolved = await self._stable_selector(loc) or "role=button"
                 try:
                     await self.page.wait_for_load_state("domcontentloaded", timeout=8_000)
                 except Exception:
@@ -101,7 +118,7 @@ class BrowserTool:
         for kind, loc in candidates:
             try:
                 await loc.first.fill(text, timeout=4_000)
-                return kind + "=" + target
+                return await self._stable_selector(loc) or (kind + "=" + target)
             except Exception:
                 continue
         raise RuntimeError("type failed: no field matched " + repr(target))
