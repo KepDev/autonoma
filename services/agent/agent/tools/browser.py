@@ -137,14 +137,45 @@ class BrowserTool:
         ax = "\n".join(ax_lines)
         return f"title={title}\n[ACCESSIBILITY]\n{ax}\n[TEXT]\n{body[:1500]}"
 
+    def _field_locator(self, target: str):
+        """Return a Playwright locator for a css selector or a descriptive phrase
+        (label / placeholder / role / text) — for live per-page grounding."""
+        assert self.page
+        if target.startswith(("#", ".", "[")):
+            return self.page.locator(target)
+        for cand in (self.page.get_by_label(target, exact=False),
+                     self.page.get_by_placeholder(target, exact=False),
+                     self.page.get_by_role("textbox", name=target),
+                     self.page.get_by_text(target, exact=False)):
+            return cand  # first candidate; caller falls back on failure
+        return self.page.locator(target)
+
+    async def _resolve_field(self, target: str):
+        """Try css then descriptive candidates; return (locator, stable_selector)."""
+        assert self.page
+        if target.startswith(("#", ".", "[")):
+            loc = self.page.locator(target)
+            return loc, (await self._stable_selector(loc)) or target
+        for cand in (self.page.get_by_label(target, exact=False),
+                     self.page.get_by_placeholder(target, exact=False),
+                     self.page.get_by_role("combobox", name=target),
+                     self.page.get_by_role("textbox", name=target)):
+            try:
+                if await cand.count() > 0:
+                    return cand.first, (await self._stable_selector(cand.first)) or target
+            except Exception:
+                continue
+        loc = self.page.locator(target)
+        return loc, target
+
     async def select_option(self, target: str, option: str) -> str:
         assert self.page
-        loc = self.page.locator(target)
+        loc, resolved = await self._resolve_field(target)
         try:
             await loc.select_option(label=option)
         except Exception:
             await loc.select_option(option)  # by value/text
-        return target
+        return resolved
 
     async def check(self, target: str, value: bool = True) -> str:
         assert self.page
@@ -159,8 +190,9 @@ class BrowserTool:
 
     async def set_files(self, target: str, filepath: str) -> str:
         assert self.page
-        await self.page.locator(target).set_input_files(filepath)
-        return target
+        loc, resolved = await self._resolve_field(target)
+        await loc.set_input_files(filepath)
+        return resolved
 
     async def press(self, key: str) -> str:
         assert self.page

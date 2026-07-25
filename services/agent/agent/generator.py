@@ -151,35 +151,38 @@ def build_steps(goal: str, facts: dict) -> list[dict] | None:
     steps: list[dict] = []
     has_action = explicit_click = filled_form = False
 
-    def gtype(sel, val):
+    def gtype(target, val, sel=None):
+        # Ground against current facts; if absent (e.g. a later-page field), keep
+        # the descriptive target so the executor grounds it LIVE on that page.
         nonlocal has_action, filled_form
-        if sel:
-            steps.append({"action": "type", "detail": f"{sel} = {_clean(val)}"})
+        loc = sel or target
+        if loc:
+            steps.append({"action": "type", "detail": f"{loc} = {_clean(val)}"})
             has_action = filled_form = True
 
     for kind, m in _scan(goal):
         if kind in ("navigate", "navigate_bare"):
             steps.append({"action": "navigate", "detail": _strip_url(m.group(1))})
         elif kind == "type":
-            gtype(select_selector(_clean_target(m.group(2)), inputs), m.group(1))
+            tgt = _clean_target(m.group(2))
+            gtype(tgt, m.group(1), select_selector(tgt, inputs))
         elif kind == "fill":
-            gtype(select_selector(_clean_target(m.group(1)), inputs), m.group(2))
+            tgt = _clean_target(m.group(1))
+            gtype(tgt, m.group(2), select_selector(tgt, inputs))
         elif kind == "user":
             v = _clean(m.group(1))
             if v.lower() not in _STOP and not _URL_RE.match(v):
-                gtype(select_selector("username", inputs), v)
+                gtype("username", v, select_selector("username", inputs))
         elif kind == "pass":
-            gtype(select_selector("password", inputs), m.group(1))
+            gtype("password", m.group(1), select_selector("password", inputs))
         elif kind == "search":
-            gtype(_search_selector(inputs), m.group(1))
+            gtype("search", m.group(1), _search_selector(inputs))
         elif kind == "select":
-            sel = select_selector(_clean_target(m.group(2)), inputs)
-            if sel:
-                steps.append({"action": "select", "detail": f"{sel} = {_clean(m.group(1))}"}); has_action = True
+            tgt = _clean_target(m.group(2))
+            steps.append({"action": "select", "detail": f"{select_selector(tgt, inputs) or tgt} = {_clean(m.group(1))}"}); has_action = True
         elif kind == "upload":
-            sel = select_selector(_clean_target(m.group(2)), inputs)
-            if sel:
-                steps.append({"action": "upload", "detail": f"{sel} = {_clean(m.group(1))}"}); has_action = True
+            tgt = _clean_target(m.group(2))
+            steps.append({"action": "upload", "detail": f"{select_selector(tgt, inputs) or tgt} = {_clean(m.group(1))}"}); has_action = True
         elif kind in ("check", "uncheck"):
             steps.append({"action": kind, "detail": _clean_target(m.group(1))}); has_action = True
         elif kind == "press":
