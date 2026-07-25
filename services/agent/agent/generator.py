@@ -97,6 +97,9 @@ _SEL = r"(?:select|choose|pick|choisir|s[eé]lectionner)"
 _CLICK = r"(?:click|tap|hit|press|cliquer(?:\s+sur)?|appuyer\s+sur)"
 _ASSERT = r"(?:verify|assert|expect|ensure|confirm|check|see|should\s+see|shows?|displays?|contains?|v[eé]rifier|voir|afficher)"
 
+_NOTVAL = r"(?!(?:button|link|field|box|input|icon|tab|checkbox|radio|dropdown|menu|list|page|form|section|label|logged|login|signin|signed|sign|is|are|was|be|been|to|on|in|of|as|at|the|a|an|and|or|est|sur|dans|le|la|les|un|une)s?\b)"
+
+
 PATTERNS = [
     (100, "type",   _TYPE + r"\s+(.+?)\s+(?:in|into|dans)\s+(.+?)" + _B),
     (100, "fill",   r"(?:fill(?:\s+in)?|remplir)\s+(.+?)\s+with\s+(.+?)" + _B),
@@ -108,8 +111,8 @@ PATTERNS = [
     (85,  "assert_url",   r"(?:url|address)\s+(?:is|=|should\s+be|contains?|equals?)\s+(\S+)"),
     (85,  "assert_title", r"title\s+(?:is|=|should\s+be|contains?|equals?)\s+(.+?)" + _B),
     (85,  "assert_state", r"(.+?)\s+(?:is|should\s+be|est)\s+(visible|hidden|not\s+visible|invisible|disabled|enabled|checked|d[eé]sactiv[eé]|activ[eé])" + _B),
-    (80,  "user",   r"\b(?:username|user|email|identifiant|login)\s+(?:is\s+|=\s*)?([^\s,]+)"),
-    (80,  "pass",   r"\b(?:password|pass|pwd|mot\s+de\s+passe)\s+(?:is\s+|=\s*)?([^\s,]+)"),
+    (80,  "user",   r"\b(?:username|user|email|identifiant|login)\s+(?:is\s+|=\s*|:\s*)?" + _NOTVAL + r"([^\s,]+)"),
+    (80,  "pass",   r"\b(?:password|pass|pwd|mot\s+de\s+passe)\s+(?:is\s+|=\s*|:\s*)?" + _NOTVAL + r"([^\s,]+)"),
     (80,  "search", r"(?:search|rechercher|recherche)\s+(?:for\s+)?(.+?)" + _B),
     (70,  "navigate", _NAV + r"\s+(" + _URL_RE.pattern + r")"),
     (60,  "click",  _CLICK + r"\s+(?:on\s+)?(.+?)(?:\s+(?:button|link|icon|tab|bouton|lien))?" + _B),
@@ -145,7 +148,7 @@ def _expect_text(raw: str) -> str | None:
     return _clean(raw)[:80] or None
 
 
-def build_steps(goal: str, facts: dict) -> list[dict] | None:
+def build_steps(goal: str, facts: dict, autosubmit: bool = True) -> list[dict] | None:
     """Ordered, grounded steps from goal + real page facts. None if no action."""
     inputs = facts.get("inputs", [])
     steps: list[dict] = []
@@ -206,7 +209,7 @@ def build_steps(goal: str, facts: dict) -> list[dict] | None:
                 steps.append({"action": "assert", "detail": f"body contains '{exp}'"}); has_action = True
 
     # Auto-submit a filled form only when no explicit click/press was requested.
-    if filled_form and not explicit_click and not any(s["action"] == "press" for s in steps) and facts.get("submit"):
+    if autosubmit and filled_form and not explicit_click and not any(s["action"] == "press" for s in steps) and facts.get("submit"):
         last_type = max((i for i, s in enumerate(steps) if s["action"] == "type"), default=len(steps) - 1)
         steps.insert(last_type + 1, {"action": "click", "detail": facts["submit"]})
 

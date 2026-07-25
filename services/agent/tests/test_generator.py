@@ -119,3 +119,33 @@ def test_from_structured_freetext_step():
     from agent.generator import from_structured
     steps, _ = from_structured({"name": "x", "steps": ["click the Login button"]})
     assert steps == [{"action": "_freetext", "detail": "click the Login button"}]
+
+
+def test_click_button_not_mistyped_as_credential():
+    # Regression: "login button" must NOT be parsed as typing "button" into username.
+    k = kinds("click the login button")
+    assert ("click", "login") in k
+    assert all(a != "type" for a, _ in k)
+
+
+def test_freetext_step_no_premature_autosubmit():
+    # A single field-fill step (as sent per-step by UnifyQA) must not auto-submit;
+    # the explicit click/login step comes separately.
+    k = kinds("type tomsmith in the username field")  # autosubmit defaults True here...
+    # ...but with autosubmit disabled (how loop.py parses _freetext) there is no click:
+    k2 = [(s["action"], s["detail"]) for s in (build_steps("type tomsmith in the username field", FACTS, autosubmit=False) or [])]
+    assert k2 == [("type", "#username = tomsmith")]
+
+
+def test_terse_credentials_still_parse():
+    # The lookahead must not break terse "username X / password Y" phrasings.
+    k = kinds("enter username tomsmith and password Secret1! then click Submit")
+    assert ("type", "#username = tomsmith") in k
+    assert ("type", "#password = Secret1!") in k
+    assert ("click", "Submit") in k
+
+
+def test_state_precondition_not_typed():
+    # "User is logged in" is context, not a field-fill — must not type into username.
+    steps = build_steps("user is logged in", FACTS) or []
+    assert all(s["action"] != "type" for s in steps)
