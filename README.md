@@ -37,7 +37,7 @@ cd apps/web && npm install && npm run dev   # http://localhost:3000
 API : http://localhost:8000/health · http://localhost:8000/runs
 
 ## Tests & CI
-17 tests (9 agent unit + 8 API integration) executes en CI GitHub Actions a chaque push.
+17 tests (9 agent unit + 8 API integration). CI GitHub Actions (`.github/workflows/ci.yml`) sur push/PR — pour un repo PRIVE, active la facturation Actions (gratuit jusqu'a 2000 min/mois). Alternative 100% gratuite et locale : `make hooks` installe un hook pre-push qui lance les tests avant chaque push (aucune minute GitHub).
 ```bash
 cd services/agent && pytest tests -q
 cd services/api && pytest tests -q

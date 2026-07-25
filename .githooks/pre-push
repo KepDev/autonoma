@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Free, local "CI": run the test suites before every push (no GitHub minutes).
+# Enable once with:  git config core.hooksPath .githooks
+set -e
+ROOT="$(git rev-parse --show-toplevel)"
+PY="$ROOT/.venv/Scripts/python.exe"
+[ -x "$PY" ] || PY="$ROOT/.venv/bin/python"
+command -v "$PY" >/dev/null 2>&1 || PY="python"
+echo "[pre-push] running agent + api tests with $PY ..."
+( cd "$ROOT/services/agent" && "$PY" -m pytest tests -q ) || { echo "[pre-push] agent tests FAILED — push aborted"; exit 1; }
+( cd "$ROOT/services/api"   && "$PY" -m pytest tests -q ) || { echo "[pre-push] api tests FAILED — push aborted"; exit 1; }
+echo "[pre-push] all tests passed."
