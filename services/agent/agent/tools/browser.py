@@ -46,15 +46,37 @@ class BrowserTool:
         return f"navigated to {self.page.url}"
 
     async def click(self, target: str) -> str:
-        """Try a CSS selector first; fall back to role/text grounding."""
+        """Click `target`, resolving imperfect selectors from a small model.
+        Returns the selector that actually worked so the generated test uses a
+        valid one (keeps agent run and generated test in sync)."""
         assert self.page
-        try:
-            await self.page.click(target, timeout=5_000)
-            return f"clicked selector {target}"
-        except Exception:
-            loc = self.page.get_by_text(target, exact=False).first
-            await loc.click(timeout=5_000)
-            return f"clicked by text {target!r}"
+        tries: list[tuple[str, str]] = [("css", target), ("text", target)]
+        tl = (target or "").lower()
+        if any(k in tl for k in ("submit", "login", "log in", "sign in",
+                                 "connexion", "valider", "envoyer", "go")):
+            tries += [("css", 'button[type="submit"]'), ("css", 'input[type="submit"]'),
+                      ("css", '[type="submit"]'), ("role", "button")]
+        last: Exception | None = None
+        for kind, val in tries:
+            try:
+                if kind == "css":
+                    await self.page.click(val, timeout=8_000)
+                    resolved = val
+                elif kind == "text":
+                    await self.page.get_by_text(val, exact=False).first.click(timeout=6_000)
+                    resolved = val
+                else:
+                    await self.page.get_by_role("button").first.click(timeout=6_000)
+                    resolved = "button"
+                try:
+                    await self.page.wait_for_load_state("domcontentloaded", timeout=8_000)
+                except Exception:
+                    pass
+                await self.page.wait_for_timeout(700)
+                return resolved
+            except Exception as e:  # noqa: BLE001
+                last = e
+        raise last if last is not None else RuntimeError("click failed: no candidate matched")
 
     async def type_text(self, selector: str, text: str) -> str:
         assert self.page
@@ -74,6 +96,16 @@ class BrowserTool:
             pass
         ax = "\n".join(ax_lines)
         return f"title={title}\n[ACCESSIBILITY]\n{ax}\n[TEXT]\n{body[:1500]}"
+
+    async def full_text(self) -> str:
+        """Full visible text (title + body) for deterministic assertions."""
+        assert self.page
+        title = await self.page.title()
+        try:
+            body = await self.page.inner_text("body")
+        except Exception:
+            body = ""
+        return title + chr(10) + body
 
     async def screenshot(self, path: str) -> str:
         assert self.page

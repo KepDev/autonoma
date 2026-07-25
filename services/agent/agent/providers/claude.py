@@ -7,7 +7,9 @@ from agent.config import config
 class ClaudeProvider:
     name = "claude"
 
-    async def complete(self, system: str, user: str) -> str:
+    async def complete(self, system: str, user: str, json_mode: bool = False) -> str:
+        if json_mode:
+            system = system + " Respond with valid JSON only, no prose."
         payload = {
             "model": config.anthropic_model,
             "max_tokens": 1024,
