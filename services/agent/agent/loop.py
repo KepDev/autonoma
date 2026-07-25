@@ -13,6 +13,7 @@ from agent.providers.base import LLMProvider
 from agent.risk import is_risky
 from agent.codegen import _quote_attrs, _expected_from_assert
 from agent.tools.browser import BrowserTool
+from agent.generator import build_steps
 
 _PLAN_EXAMPLE = json.dumps({"steps": [
     {"action": "navigate", "detail": "https://s.test/login"},
@@ -272,12 +273,30 @@ class AgentLoop:
         if artifacts_dir:
             shots_dir = os.path.join(artifacts_dir, "shots")
             os.makedirs(shots_dir, exist_ok=True)
-        steps = await self.plan(goal)
         browser = BrowserTool()
         await browser.start(headless=True, video_dir=artifacts_dir)
         results: list[StepResult] = []
         history: list[dict] = []
         try:
+            # Intent-first: navigate, read the REAL form, and generate clean,
+            # correctly-ordered steps with stable selectors. This is deterministic
+            # and reliable; the LLM plan is only a fallback for non-form goals.
+            steps = None
+            first_url = _extract_url(goal)
+            if first_url.startswith("http"):
+                nav = await self._run_action(len(results), "navigate", first_url,
+                                             browser, shots_dir, on_step, approved)
+                results.append(nav)
+                history.append({"action": "navigate", "detail": first_url, "status": nav.status})
+                try:
+                    facts = await browser.page_facts()
+                except Exception:  # noqa: BLE001
+                    facts = {"inputs": [], "submit": None}
+                clean = build_steps(goal, facts)
+                if clean:
+                    steps = [st for st in clean if st.get("action") != "navigate"]
+            if steps is None:
+                steps = await self.plan(goal)
             for step in steps:
                 if len(results) >= max_steps:
                     break

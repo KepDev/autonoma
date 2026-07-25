@@ -137,6 +137,37 @@ class BrowserTool:
         ax = "\n".join(ax_lines)
         return f"title={title}\n[ACCESSIBILITY]\n{ax}\n[TEXT]\n{body[:1500]}"
 
+    async def page_facts(self) -> dict:
+        """Capture the page's real form structure for fact-grounded generation:
+        inputs (id/name/type/label/placeholder) and the best submit control."""
+        assert self.page
+        try:
+            inputs = await self.page.eval_on_selector_all(
+                "input, textarea, select",
+                "els => els.map(e => ({"
+                " id: e.id || '', name: e.name || '',"
+                " type: (e.getAttribute('type') || e.tagName.toLowerCase()),"
+                " placeholder: e.placeholder || '',"
+                " label: (e.labels && e.labels[0] ? e.labels[0].innerText : '')"
+                "        || e.getAttribute('aria-label') || '' }))")
+        except Exception:  # noqa: BLE001
+            inputs = []
+        submit = None
+        for sel in ('button[type="submit"]', 'input[type="submit"]', '[type="submit"]'):
+            try:
+                if await self.page.locator(sel).count() > 0:
+                    submit = 'button[type="submit"]' if sel.startswith("button") else sel
+                    break
+            except Exception:  # noqa: BLE001
+                continue
+        if submit is None:
+            try:
+                if await self.page.get_by_role("button").count() > 0:
+                    submit = 'button[type="submit"]'
+            except Exception:  # noqa: BLE001
+                pass
+        return {"inputs": inputs, "submit": submit}
+
     async def full_text(self) -> str:
         """Full visible text (title + body) for deterministic assertions."""
         assert self.page
