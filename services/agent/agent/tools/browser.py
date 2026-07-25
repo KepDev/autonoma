@@ -50,12 +50,18 @@ class BrowserTool:
         Returns the selector that actually worked so the generated test uses a
         valid one (keeps agent run and generated test in sync)."""
         assert self.page
-        tries: list[tuple[str, str]] = [("css", target), ("text", target)]
         tl = (target or "").lower()
-        if any(k in tl for k in ("submit", "login", "log in", "sign in",
-                                 "connexion", "valider", "envoyer", "go")):
-            tries += [("css", 'button[type="submit"]'), ("css", 'input[type="submit"]'),
-                      ("css", '[type="submit"]'), ("role", "button")]
+        submit_intent = any(k in tl for k in ("submit", "login", "log in", "sign in",
+                                              "connexion", "valider", "envoyer", "go"))
+        submit_tries = [("css", 'button[type="submit"]'), ("css", 'input[type="submit"]'),
+                        ("css", '[type="submit"]'), ("role", "button")]
+        if submit_intent:
+            # A tiny model's #login/#go/#submit guesses often hit non-button
+            # elements (e.g. the <form id="login">, which "clicks" but never
+            # submits). Try the real submit control FIRST, guessed target after.
+            tries: list[tuple[str, str]] = submit_tries + [("css", target), ("text", target)]
+        else:
+            tries = [("css", target), ("text", target)]
         last: Exception | None = None
         for kind, val in tries:
             try:
@@ -65,7 +71,7 @@ class BrowserTool:
                 elif kind == "text":
                     await self.page.get_by_text(val, exact=False).first.click(timeout=6_000)
                     resolved = "text=" + val
-                else:
+                else:  # role
                     await self.page.get_by_role("button").first.click(timeout=6_000)
                     resolved = "role=button"
                 try:

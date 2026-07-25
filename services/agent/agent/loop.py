@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
 from agent.providers.base import LLMProvider
@@ -16,13 +17,15 @@ from agent.tools.browser import BrowserTool
 _PLAN_EXAMPLE = json.dumps({"steps": [
     {"action": "navigate", "detail": "https://s.test/login"},
     {"action": "type", "detail": "#user = alice"},
+    {"action": "type", "detail": "#pass = secret"},
     {"action": "click", "detail": "#go"},
     {"action": "assert", "detail": "body contains Welcome"},
 ]})
 
 PLANNER_SYSTEM = (
     "You are a QA planner. Output ONLY a JSON object with one key 'steps' whose "
-    "value is an array of step objects (action, detail). "
+    "value is an array of step objects (action, detail). Enter every field with a "
+    "'type' step before clicking submit, and finish with an 'assert'. "
     "The following only shows the JSON shape: " + _PLAN_EXAMPLE
 )
 DECIDE_SYSTEM = (
@@ -311,8 +314,10 @@ class AgentLoop:
                     return False
                 return goal_exp.lower() in txt.lower()
 
-            budget = 4
-            while budget > 0 and len(results) < max_steps and not await _goal_met():
+            budget = 3
+            deadline = time.monotonic() + 60  # cap recovery wall-clock
+            while (budget > 0 and len(results) < max_steps
+                   and time.monotonic() < deadline and not await _goal_met()):
                 budget -= 1
                 try:
                     obs = await browser.read()
