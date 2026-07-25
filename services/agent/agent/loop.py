@@ -13,7 +13,7 @@ from agent.providers.base import LLMProvider
 from agent.risk import is_risky
 from agent.codegen import _quote_attrs, _expected_from_assert
 from agent.tools.browser import BrowserTool
-from agent.generator import build_steps
+from agent.generator import build_steps, from_structured
 
 _PLAN_EXAMPLE = json.dumps({"steps": [
     {"action": "navigate", "detail": "https://s.test/login"},
@@ -299,7 +299,8 @@ class AgentLoop:
         return False, "validator could not parse a verdict"
 
     async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None,
-                  approved: bool = False, max_steps: int = 12) -> RunResult:
+                  approved: bool = False, max_steps: int = 12,
+                  preset_steps: list[dict] | None = None) -> RunResult:
         """Hybrid plan-then-repair.
 
         A single fast upfront plan (2 LLM calls) drives the run — practical even
@@ -320,25 +321,52 @@ class AgentLoop:
             # correctly-ordered steps with stable selectors. This is deterministic
             # and reliable; the LLM plan is only a fallback for non-form goals.
             steps = None
-            first_url = _extract_url(goal)
-            if first_url.startswith("http"):
-                nav = await self._run_action(len(results), "navigate", first_url,
-                                             browser, shots_dir, on_step, approved)
-                results.append(nav)
-                history.append({"action": "navigate", "detail": first_url, "status": nav.status})
-                try:
-                    facts = await browser.page_facts()
-                except Exception:  # noqa: BLE001
-                    facts = {"inputs": [], "submit": None}
-                clean = build_steps(goal, facts)
-                if clean:
-                    steps = [st for st in clean if st.get("action") != "navigate"]
-            if steps is None:
-                steps = await self.plan(goal)
-            for step in steps:
+            if preset_steps is not None:
+                # Structured input (e.g. a UnifyQA test case): use steps directly,
+                # no NL parsing. Navigate the leading step, keep the rest.
+                max_steps = max(max_steps, len(preset_steps) + 6)
+                steps = []
+                for st in preset_steps:
+                    if st.get("action") == "navigate" and not results:
+                        u = _extract_url(st.get("detail", ""))
+                        nav = await self._run_action(len(results), "navigate", u,
+                                                     browser, shots_dir, on_step, approved)
+                        results.append(nav)
+                        history.append({"action": "navigate", "detail": u, "status": nav.status})
+                    else:
+                        steps.append(st)
+            else:
+                first_url = _extract_url(goal)
+                if first_url.startswith("http"):
+                    nav = await self._run_action(len(results), "navigate", first_url,
+                                                 browser, shots_dir, on_step, approved)
+                    results.append(nav)
+                    history.append({"action": "navigate", "detail": first_url, "status": nav.status})
+                    try:
+                        facts = await browser.page_facts()
+                    except Exception:  # noqa: BLE001
+                        facts = {"inputs": [], "submit": None}
+                    clean = build_steps(goal, facts)
+                    if clean:
+                        steps = [st for st in clean if st.get("action") != "navigate"]
+                if steps is None:
+                    steps = await self.plan(goal)
+            i = 0
+            while i < len(steps):
                 if len(results) >= max_steps:
                     break
+                step = steps[i]; i += 1
                 action, detail = step.get("action", "read"), step.get("detail", "")
+                if action == "_freetext":
+                    # A natural-language step inside a structured case: parse it
+                    # against the CURRENT page and splice the resulting steps in.
+                    try:
+                        facts = await browser.page_facts()
+                    except Exception:  # noqa: BLE001
+                        facts = {"inputs": [], "submit": None}
+                    sub = build_steps(detail, facts) or []
+                    steps[i:i] = [st for st in sub if st.get("action") != "navigate"]
+                    continue
                 sr = await self._run_action(len(results), action, detail,
                                             browser, shots_dir, on_step, approved)
                 # Self-heal: a failed non-assert step is re-grounded on the page.

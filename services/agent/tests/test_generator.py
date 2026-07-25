@@ -88,3 +88,34 @@ def test_press_key_prevents_autosubmit():
     assert ("type", "#q = playwright") in k
     assert ("press", "Enter") in k
     assert all(a != "click" for a, _ in k)  # no auto-submit when a key is pressed
+
+
+def test_from_structured_maps_actions():
+    from agent.generator import from_structured
+    steps, base = from_structured({
+        "name": "Login", "baseURL": "https://x.com/login,",
+        "steps": [
+            {"action": "fill", "target": "#username", "value": "bob"},
+            {"action": "type", "target": "password", "value": "pw!"},
+            {"action": "select", "target": "#country", "value": "France"},
+            {"action": "check", "target": "#terms"},
+            {"action": "click", "target": "button[type=submit]"},
+            {"action": "verify", "value": "Welcome"},
+            {"action": "assert_url", "value": "/secure"},
+        ],
+    })
+    assert base == "https://x.com/login"  # trailing comma stripped
+    k = [(s["action"], s["detail"]) for s in steps]
+    assert k[0] == ("navigate", "https://x.com/login")
+    assert ("type", "#username = bob") in k
+    assert ("type", "password = pw!") in k  # descriptive target kept for live grounding
+    assert ("select", "#country = France") in k
+    assert ("check", "#terms") in k
+    assert ("assert", "body contains 'Welcome'") in k
+    assert ("assert_url", "/secure") in k
+
+
+def test_from_structured_freetext_step():
+    from agent.generator import from_structured
+    steps, _ = from_structured({"name": "x", "steps": ["click the Login button"]})
+    assert steps == [{"action": "_freetext", "detail": "click the Login button"}]

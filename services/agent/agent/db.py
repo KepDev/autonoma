@@ -12,7 +12,7 @@ async def connect() -> asyncpg.Connection:
 
 async def get_run(conn: asyncpg.Connection, run_id: str) -> asyncpg.Record | None:
     return await conn.fetchrow(
-        "SELECT id, prompt, status, approved FROM runs WHERE id = $1", run_id)
+        "SELECT id, prompt, status, approved, spec_steps FROM runs WHERE id = $1", run_id)
 
 
 async def clear_artifacts(conn: asyncpg.Connection, run_id: str) -> None:

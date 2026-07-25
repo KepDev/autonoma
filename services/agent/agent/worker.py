@@ -12,6 +12,7 @@ from agent.config import config
 from agent.loop import AgentLoop
 from agent.providers import get_provider
 from agent import codegen
+from agent.generator import from_structured
 from agent.storage import get_storage
 
 RUN_QUEUE = "autonoma:runs"
@@ -35,13 +36,23 @@ def _ref_for(local_path):
     return rel
 
 
-async def _execute_agent(conn, run_id, prompt, approved, publish) -> bool:
-    """Run the agent, persist steps/findings/video, write the Playwright project."""
+async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=None) -> bool:
+    """Run the agent (NL prompt or a structured test case), persist everything."""
     await db.clear_artifacts(conn, run_id)
     artifacts_dir = os.path.join(ARTIFACTS_ROOT, run_id)
     os.makedirs(artifacts_dir, exist_ok=True)
     loop = AgentLoop(get_provider())
-    result = await loop.run(prompt, artifacts_dir=artifacts_dir, on_step=publish, approved=approved)
+    preset = None
+    goal = prompt
+    if spec_steps:
+        try:
+            tc = json.loads(spec_steps)
+            preset, base = from_structured(tc)
+            goal = tc.get("name") or prompt
+        except Exception as exc:  # noqa: BLE001
+            print(f"[worker] bad spec_steps for {run_id}: {exc}")
+    result = await loop.run(goal, artifacts_dir=artifacts_dir, on_step=publish,
+                            approved=approved, preset_steps=preset)
     for s in result.steps:
         await db.add_step(conn, run_id, s.idx, s.action, s.detail,
                           s.observation, s.status, _ref_for(s.screenshot))
@@ -51,7 +62,7 @@ async def _execute_agent(conn, run_id, prompt, approved, publish) -> bool:
     await db.set_video(conn, run_id, _ref_for(result.video))
     try:
         codegen.write_project(
-            os.path.join(artifacts_dir, "playwright"), prompt,
+            os.path.join(artifacts_dir, "playwright"), goal,
             [{"action": st.action, "detail": st.detail} for st in result.steps],
             result.verdict)
     except Exception as exc:  # noqa: BLE001
@@ -94,7 +105,7 @@ async def handle(redis, run_id):
             return
         await db.set_status(conn, run_id, "running")
         await publish({"event": "status", "status": "running"})
-        passed = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish)
+        passed = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
         await publish({"event": "status", "status": "passed" if passed else "failed"})
         print(f"[worker] run {run_id} -> {'passed' if passed else 'failed'}")
     except Exception as exc:  # noqa: BLE001
@@ -152,7 +163,7 @@ async def handle_autofix(redis, run_id, max_attempts=3):
         final_log = ""
         for attempt in range(1, max_attempts + 1):
             await publish({"event": "autofix", "status": "running", "attempt": attempt})
-            await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish)
+            await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
             rc, log = await _run_generated_test(proj)
             final_log = log
             print(f"[worker] autofix {run_id} attempt {attempt} -> rc={rc}")

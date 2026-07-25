@@ -211,3 +211,92 @@ def build_steps(goal: str, facts: dict) -> list[dict] | None:
         steps.insert(last_type + 1, {"action": "click", "detail": facts["submit"]})
 
     return steps if has_action else None
+
+
+# --- Structured import (UnifyQA / any tool) -------------------------------------
+# Maps a structured test case to Autonoma's internal step schema, with NO natural
+# language parsing — so an ordered, typed test case (from UnifyQA test cases +
+# environment + expected results) yields a reliable test by construction.
+
+_ACTION_ALIASES = {
+    "navigate": "navigate", "goto": "navigate", "go": "navigate", "open": "navigate", "visit": "navigate",
+    "type": "type", "fill": "type", "input": "type", "enter": "type", "set": "type",
+    "click": "click", "tap": "click", "press_button": "click", "submit": "click",
+    "select": "select", "choose": "select", "pick": "select",
+    "check": "check", "tick": "check", "uncheck": "uncheck", "untick": "uncheck",
+    "upload": "upload", "attach": "upload",
+    "press": "press", "key": "press",
+    "assert": "assert", "assert_text": "assert", "verify": "assert", "expect": "assert",
+    "contains": "assert", "assert_contains": "assert",
+    "assert_url": "assert_url", "url": "assert_url",
+    "assert_title": "assert_title", "title": "assert_title",
+    "assert_visible": "assert_visible", "visible": "assert_visible",
+    "assert_hidden": "assert_hidden", "hidden": "assert_hidden",
+    "assert_enabled": "assert_enabled", "assert_disabled": "assert_disabled",
+    "assert_checked": "assert_checked",
+}
+
+
+def _field(step: dict, *names, default=""):
+    for n in names:
+        if step.get(n) not in (None, ""):
+            return str(step[n])
+    return default
+
+
+def from_structured(testcase: dict) -> tuple[list[dict], str | None]:
+    """Convert a structured test case into (steps, base_url).
+
+    Accepts a lenient shape:
+      {name?, baseURL|base_url|url?, steps: [ {action, target|selector|element?,
+       value|text|data?, url?} | free-text string ]}
+    A step may also be a plain string (free natural-language step) -> parsed via
+    parse_intent later by the caller. Targets/values are used verbatim (grounded
+    live at run time); no NL guessing on structured steps.
+    """
+    base_url = None
+    for k in ("baseURL", "base_url", "url", "environment_url", "env_url"):
+        if testcase.get(k):
+            base_url = _strip_url(str(testcase[k]))
+            break
+
+    steps: list[dict] = []
+    if base_url:
+        steps.append({"action": "navigate", "detail": base_url})
+
+    raw_steps = testcase.get("steps") or []
+    for raw in raw_steps:
+        if isinstance(raw, str):
+            steps.append({"action": "_freetext", "detail": raw})
+            continue
+        if not isinstance(raw, dict):
+            continue
+        act = _ACTION_ALIASES.get(str(raw.get("action", "")).strip().lower())
+        target = _field(raw, "target", "selector", "element", "locator", "field")
+        value = _field(raw, "value", "text", "data", "option", "expected")
+        if act == "navigate":
+            url = _field(raw, "url", "target", "value")
+            if url:
+                steps.append({"action": "navigate", "detail": _strip_url(url)})
+        elif act == "type":
+            if target:
+                steps.append({"action": "type", "detail": f"{target} = {value}"})
+        elif act in ("select", "upload"):
+            if target:
+                steps.append({"action": act, "detail": f"{target} = {value}"})
+        elif act in ("click", "check", "uncheck"):
+            if target:
+                steps.append({"action": act, "detail": target})
+        elif act == "press":
+            steps.append({"action": "press", "detail": value or target or "Enter"})
+        elif act == "assert":
+            if value:
+                steps.append({"action": "assert", "detail": f"body contains '{value}'"})
+        elif act in ("assert_url", "assert_title"):
+            steps.append({"action": act, "detail": value or target})
+        elif act in ("assert_visible", "assert_hidden", "assert_enabled",
+                     "assert_disabled", "assert_checked"):
+            steps.append({"action": act, "detail": target or value})
+        # unknown action kinds are ignored (safe)
+
+    return steps, base_url

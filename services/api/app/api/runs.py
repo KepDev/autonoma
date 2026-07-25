@@ -66,6 +66,36 @@ async def _owned_run(run_id: str, db: AsyncSession, user: User) -> Run:
     raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
 
 
+class TestCaseStep(BaseModel):
+    action: str
+    target: str | None = None
+    value: str | None = None
+    url: str | None = None
+
+
+class TestCaseIn(BaseModel):
+    name: str
+    base_url: str | None = None
+    steps: list[dict]
+    auto_approve: bool = False
+
+
+@router.post("/testcases", response_model=RunOut, tags=["testcases"])
+async def create_testcase(body: TestCaseIn, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(get_current_user)) -> RunOut:
+    """Import a STRUCTURED test case (e.g. from UnifyQA) and run it — the steps
+    are executed directly, with no natural-language parsing."""
+    import json as _json
+    payload = {"name": body.name, "baseURL": body.base_url, "steps": body.steps}
+    run = Run(prompt=body.name, spec_steps=_json.dumps(payload), user_id=user.id,
+              approved=body.auto_approve, status="queued")
+    db.add(run)
+    await db.commit()
+    await db.refresh(run)
+    await _enqueue(run.id)
+    return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+
+
 @router.get("", response_model=list[RunOut])
 async def list_runs(db: AsyncSession = Depends(get_db),
                     user: User = Depends(get_current_user)) -> list[RunOut]:

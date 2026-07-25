@@ -46,6 +46,7 @@ class Run(Base):
     project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), nullable=True)
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    spec_steps: Mapped[str | None] = mapped_column(Text, nullable=True)  # structured test case (JSON)
     status: Mapped[str] = mapped_column(String, default="queued")   # queued|running|passed|failed|error
     verdict: Mapped[str | None] = mapped_column(Text, nullable=True)
     video_path: Mapped[str | None] = mapped_column(String, nullable=True)
