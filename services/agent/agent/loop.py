@@ -239,12 +239,12 @@ class AgentLoop:
         asserts = [r for r in results if r.action == "assert"]
         errors = [r for r in results if r.status == "error"]
         if asserts:
-            failed = [r for r in asserts if r.status != "ok"]
-            if failed:
-                return False, failed[0].observation
-            if errors:
-                return False, "A step errored before the assertion: " + errors[0].observation[:150]
-            return True, "All assertions passed."
+            last = asserts[-1]
+            if last.status != "ok":
+                return False, last.observation
+            if errors and all(e.idx > last.idx for e in errors):
+                return False, "A step errored after the assertion: " + errors[0].observation[:150]
+            return True, "Goal assertion passed."
         obs = "\n".join(f"[{r.action}] {r.observation[:400]}" for r in results)
         prompt = f"GOAL: {goal}\n\nOBSERVATIONS:\n{obs}"
         for _ in range(2):
@@ -293,6 +293,44 @@ class AgentLoop:
                                                     browser, shots_dir, on_step, approved)
                 results.append(sr)
                 history.append({"action": sr.action, "detail": sr.detail, "status": sr.status})
+
+            # Grounded recovery: if the plan finished without a passing assertion
+            # (e.g. the model dropped a step), re-observe the page and let the
+            # agent take a few corrective actions until an assertion passes.
+            goal_exp = _expected_from_assert(goal)
+
+            async def _goal_met() -> bool:
+                a = [r for r in results if r.action == "assert"]
+                if a and a[-1].status == "ok":
+                    return True
+                if not goal_exp:
+                    return False
+                try:
+                    txt = await browser.full_text()
+                except Exception:  # noqa: BLE001
+                    return False
+                return goal_exp.lower() in txt.lower()
+
+            budget = 4
+            while budget > 0 and len(results) < max_steps and not await _goal_met():
+                budget -= 1
+                try:
+                    obs = await browser.read()
+                except Exception:  # noqa: BLE001
+                    obs = ""
+                decision = await self.decide_next(goal, obs, history)
+                action, detail = decision.get("action", "finish"), decision.get("detail", "")
+                if action == "finish" or (history and (action, detail) == (history[-1]["action"], history[-1]["detail"])):
+                    break
+                sr = await self._run_action(len(results), action, detail,
+                                            browser, shots_dir, on_step, approved)
+                results.append(sr)
+                history.append({"action": sr.action, "detail": sr.detail, "status": sr.status})
+            # Record the recovery outcome as a fresh, authoritative assertion.
+            if goal_exp and await _goal_met() and (not results or results[-1].action != "assert" or results[-1].status != "ok"):
+                results.append(await self._run_action(
+                    len(results), "assert", "body contains " + goal_exp,
+                    browser, shots_dir, on_step, approved))
         finally:
             await browser.stop()
         passed, verdict = await self.validate(goal, results)
