@@ -53,7 +53,7 @@ _DECISIONS = ("navigate", "click", "type", "assert", "finish")
 
 def _extract_url(detail: str) -> str:
     m = _URL_RE.search(detail or "")
-    return m.group(0) if m else (detail or "").strip()
+    return m.group(0).rstrip(".,;:!?)]}'\"") if m else (detail or "").strip()
 
 
 def _parse_steps(raw: str) -> list[dict]:

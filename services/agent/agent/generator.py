@@ -23,7 +23,7 @@ def parse_intent(goal: str) -> dict:
     """Parse a natural-language goal into {url, fields:[{name,value}], expect}."""
     g = goal or ""
     url_m = _URL_RE.search(g)
-    url = url_m.group(0) if url_m else None
+    url = url_m.group(0).rstrip(".,;:!?)]}'\"") if url_m else None
 
     fields: list[dict] = []
     seen: set[str] = set()

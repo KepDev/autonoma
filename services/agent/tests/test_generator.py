@@ -60,3 +60,8 @@ def test_build_steps_login():
 
 def test_build_steps_returns_none_without_fields():
     assert build_steps("just read the homepage of https://x.com", FACTS) is None
+
+
+def test_url_trailing_punctuation_stripped():
+    i = parse_intent("Go to https://x.com/login, type bob in #u, verify 'Hi'")
+    assert i["url"] == "https://x.com/login"
