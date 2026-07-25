@@ -36,6 +36,13 @@ cd apps/web && npm install && npm run dev   # http://localhost:3000
 ```
 API : http://localhost:8000/health · http://localhost:8000/runs
 
+## Tests & CI
+17 tests (9 agent unit + 8 API integration) executes en CI GitHub Actions a chaque push.
+```bash
+cd services/agent && pytest tests -q
+cd services/api && pytest tests -q
+```
+
 ## Stack
 Next.js · FastAPI (Python) · PostgreSQL · Redis · **Playwright** (Computer Use) · Docker.
 AI layer multi-provider : Ollama (défaut) / Claude / GPT / Gemini.
