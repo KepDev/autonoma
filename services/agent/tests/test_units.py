@@ -87,3 +87,38 @@ def test_codegen_canonical_locators():
     assert 'getByLabel("Username").fill(data.inputs.username)' in spec
     assert 'getByText("Login"' in spec
     assert "getByRole('button')" in spec
+
+
+def test_codegen_new_actions():
+    from agent.codegen import build_project
+    steps = [
+        {"action": "navigate", "detail": "https://x.com"},
+        {"action": "select", "detail": "#country = France"},
+        {"action": "check", "detail": "#terms"},
+        {"action": "upload", "detail": "#cv = cv.pdf"},
+        {"action": "press", "detail": "Enter"},
+        {"action": "assert_url", "detail": "/home"},
+        {"action": "assert_visible", "detail": "#dash"},
+    ]
+    spec = next(v for k, v in build_project("t", steps, "ok").items() if k.endswith(".spec.ts"))
+    assert '.selectOption("France")' in spec
+    assert '#terms").check()' in spec
+    assert 'setInputFiles("cv.pdf")' in spec
+    assert "keyboard.press(\"Enter\")" in spec
+    assert 'toHaveURL(new RegExp("/home"))' in spec
+    assert "toBeVisible()" in spec
+
+
+def test_gherkin_output():
+    from agent.codegen import to_gherkin
+    g = to_gherkin("login", [
+        {"action": "navigate", "detail": "https://x.com"},
+        {"action": "type", "detail": "#u = bob"},
+        {"action": "click", "detail": "Submit"},
+        {"action": "assert", "detail": "body contains 'Welcome'"},
+    ])
+    assert "Feature: login" in g
+    assert 'Given I open "https://x.com"' in g
+    assert 'When I fill "#u" with "bob"' in g
+    assert 'And I click "Submit"' in g
+    assert 'Then the page should contain "Welcome"' in g

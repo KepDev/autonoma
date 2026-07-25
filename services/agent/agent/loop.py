@@ -174,7 +174,41 @@ class AgentLoop:
                 sel, _, value = detail.partition("=")
             resolved = await browser.type_text(_quote_attrs(sel.strip()), value.strip())
             return "typed into " + resolved, resolved + " = " + value.strip()
+        if action == "select":
+            sel, _, opt = detail.partition(" = ")
+            r = await browser.select_option(sel.strip(), opt.strip())
+            return f"selected {opt.strip()}", f"{r} = {opt.strip()}"
+        if action == "upload":
+            sel, _, fp = detail.partition(" = ")
+            r = await browser.set_files(sel.strip(), fp.strip())
+            return f"uploaded {fp.strip()}", f"{r} = {fp.strip()}"
+        if action == "check":
+            r = await browser.check(_quote_attrs(detail), True)
+            return f"checked {r}", r
+        if action == "uncheck":
+            r = await browser.check(_quote_attrs(detail), False)
+            return f"unchecked {r}", r
+        if action == "press":
+            r = await browser.press(detail.strip() or "Enter")
+            return f"pressed {r}", r
         return await browser.read(), detail
+
+    async def _check_assert(self, action: str, detail: str, browser: BrowserTool) -> tuple[str, str]:
+        """Deterministic check for typed assertions."""
+        try:
+            if action == "assert_url":
+                ok = detail.lower() in (await browser.current_url()).lower()
+                return (f"url contains {detail!r}" if ok else f"url does not contain {detail!r}", "ok" if ok else "failed")
+            if action == "assert_title":
+                ok = (detail or "").lower() in (await browser.title()).lower()
+                return (f"title contains {detail!r}" if ok else f"title missing {detail!r}", "ok" if ok else "failed")
+            st = await browser.element_state(detail)
+            want = {"assert_visible": st["visible"], "assert_hidden": not st["visible"] and st["count"] >= 0,
+                    "assert_enabled": st["enabled"], "assert_disabled": not st["enabled"],
+                    "assert_checked": bool(st["checked"])}[action]
+            return (f"{action} ok ({st})" if want else f"{action} failed ({st})", "ok" if want else "failed")
+        except Exception as exc:  # noqa: BLE001
+            return (f"error: {exc}", "error")
 
     async def _run_action(self, i: int, action: str, detail: str, browser: BrowserTool,
                           shots_dir: str | None, on_step, approved: bool) -> StepResult:
@@ -192,6 +226,10 @@ class AgentLoop:
                 obs, status = "assert failed: expected " + repr(exp) + " not found", "failed"
             else:
                 obs, status = txt[:800], "ok"
+            sr = StepResult(i, action, detail, obs, status)
+        elif action in ("assert_url", "assert_title", "assert_visible", "assert_hidden",
+                        "assert_enabled", "assert_disabled", "assert_checked"):
+            obs, status = await self._check_assert(action, detail, browser)
             sr = StepResult(i, action, detail, obs, status)
         else:
             obs, status, eff = "", "ok", detail
@@ -230,7 +268,7 @@ class AgentLoop:
         for r in results:
             if r.status == "error":
                 out.append(Finding("high", "step_error", r.observation[:300], r.idx, r.screenshot))
-            elif r.status == "failed":
+            elif r.status == "failed":  # includes typed assert_* failures
                 out.append(Finding("high", "assertion_failed", r.observation[:300], r.idx, r.screenshot))
             elif r.status == "blocked":
                 out.append(Finding("warning", "approval_required",
@@ -240,7 +278,7 @@ class AgentLoop:
     async def validate(self, goal: str, results: list[StepResult]) -> tuple[bool, str]:
         if any(r.status == "blocked" for r in results):
             return False, "Blocked: one or more steps require human approval."
-        asserts = [r for r in results if r.action == "assert"]
+        asserts = [r for r in results if r.action.startswith("assert")]
         errors = [r for r in results if r.status == "error"]
         if asserts:
             last = asserts[-1]
@@ -322,7 +360,7 @@ class AgentLoop:
             goal_exp = _expected_from_assert(goal)
 
             async def _goal_met() -> bool:
-                a = [r for r in results if r.action == "assert"]
+                a = [r for r in results if r.action.startswith("assert")]
                 if a and a[-1].status == "ok":
                     return True
                 if not goal_exp:

@@ -59,6 +59,54 @@ def _locator_expr(d: str) -> str:
     return "page.getByText(%s, { exact: false }).first()" % json.dumps(d)
 
 
+def to_gherkin(goal: str, steps: list[dict]) -> str:
+    """Render steps as a readable Gherkin .feature (BDD) — for manual testers."""
+    def q(v):
+        return '"' + str(v).replace('"', '\\"') + '"'
+
+    lines = []
+    for s in steps:
+        a, d = s.get("action", ""), s.get("detail", "") or ""
+        if a == "navigate":
+            lines.append(("Given", "I open " + q(d))); continue
+        if a in ("type",):
+            sel, _, val = d.partition(" = ")
+            lines.append(("When", "I fill " + q(sel) + " with " + q(val)))
+        elif a == "select":
+            sel, _, opt = d.partition(" = ")
+            lines.append(("When", "I select " + q(opt) + " from " + q(sel)))
+        elif a == "upload":
+            sel, _, fp = d.partition(" = ")
+            lines.append(("When", "I upload " + q(fp) + " to " + q(sel)))
+        elif a == "check":
+            lines.append(("When", "I check " + q(d)))
+        elif a == "uncheck":
+            lines.append(("When", "I uncheck " + q(d)))
+        elif a == "press":
+            lines.append(("When", "I press " + q(d)))
+        elif a == "click":
+            lines.append(("When", "I click " + q(d)))
+        elif a == "assert":
+            exp = _expected_from_assert(d) or d
+            lines.append(("Then", "the page should contain " + q(exp)))
+        elif a == "assert_url":
+            lines.append(("Then", "the url should contain " + q(d)))
+        elif a == "assert_title":
+            lines.append(("Then", "the title should contain " + q(d)))
+        elif a in ("assert_visible", "assert_hidden", "assert_enabled", "assert_disabled", "assert_checked"):
+            state = a.split("_", 1)[1]
+            lines.append(("Then", q(d) + " should be " + state))
+
+    # first line of each keyword group keeps the keyword, the rest become 'And'
+    out, prev = [], None
+    for kw, text in lines:
+        out.append("    %s %s" % (kw if kw != prev else "And", text))
+        prev = kw
+    title = goal.replace(chr(10), " ").strip()[:100] or "Generated scenario"
+    body = chr(10).join(out)
+    return "Feature: " + title + chr(10)*2 + "  Scenario: " + title + chr(10) + body + chr(10)
+
+
 def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str, str]:
     """Return {relative_path: file_contents} for the generated project."""
     base_url = ""
@@ -93,6 +141,30 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
                 key, n = f"{base}_{n}", n + 1
             inputs[key] = text
             body_lines.append("  await %s.fill(data.inputs.%s);" % (_locator_expr(sel), key))
+        elif action == "select":
+            sel, _, opt = detail.partition(" = ")
+            body_lines.append("  await %s.selectOption(%s);" % (_locator_expr(sel.strip()), json.dumps(opt.strip())))
+        elif action == "upload":
+            sel, _, fp = detail.partition(" = ")
+            body_lines.append("  await %s.setInputFiles(%s);" % (_locator_expr(sel.strip()), json.dumps(fp.strip())))
+        elif action == "check":
+            body_lines.append("  await %s.check();" % _locator_expr(detail))
+        elif action == "uncheck":
+            body_lines.append("  await %s.uncheck();" % _locator_expr(detail))
+        elif action == "press":
+            body_lines.append("  await page.keyboard.press(%s);" % json.dumps(detail.strip() or "Enter"))
+        elif action == "assert_url":
+            has_assert = True
+            body_lines.append("  await expect(page).toHaveURL(new RegExp(%s));" % json.dumps(re.escape(detail.strip())))
+        elif action == "assert_title":
+            has_assert = True
+            body_lines.append("  await expect(page).toHaveTitle(new RegExp(%s, 'i'));" % json.dumps(re.escape(detail.strip())))
+        elif action in ("assert_visible", "assert_hidden", "assert_enabled", "assert_disabled", "assert_checked"):
+            has_assert = True
+            matcher = {"assert_visible": "toBeVisible", "assert_hidden": "toBeHidden",
+                       "assert_enabled": "toBeEnabled", "assert_disabled": "toBeDisabled",
+                       "assert_checked": "toBeChecked"}[action]
+            body_lines.append("  await expect(%s).%s();" % (_locator_expr(detail), matcher))
         elif action == "assert":
             exp = _expected_from_assert(detail)
             cls = re.match(r"class\s*=\s*(\S+)", detail.strip())
@@ -124,34 +196,29 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
             body_lines.append("  await expect(page.locator('body')).toContainText(%s);" % json.dumps(goal_exp))
 
     base_url = base_url or "https://example.com"
-    title = goal.replace("\n", " ").strip()[:120] or "generated test"
+    title = goal.replace(chr(10), " ").strip()[:120] or "generated test"
     slug = _slug(title)
 
     spec = (
-        "import { test, expect } from '@playwright/test';\n"
-        "import data from '../data/testdata.json';\n\n"
-        "// Auto-generated by Autonoma from a natural-language run.\n"
-        "// Verdict at generation time: %s\n\n"
-        "test(%s, async ({ page }) => {\n"
-        "%s\n"
-        "});\n"
-    ) % ((verdict or "n/a").replace("\n", " "), json.dumps(title), "\n".join(body_lines))
+        "import { test, expect } from '@playwright/test';" + chr(10) +
+        "import data from '../data/testdata.json';" + chr(10)*2 +
+        "// Auto-generated by Autonoma." + chr(10) +
+        "// Verdict at generation time: " + (verdict or "n/a").replace(chr(10), " ") + chr(10)*2 +
+        "test(" + json.dumps(title) + ", async ({ page }) => {" + chr(10) +
+        chr(10).join(body_lines) + chr(10) +
+        "});" + chr(10)
+    )
 
     config = (
-        "import { defineConfig, devices } from '@playwright/test';\n\n"
-        "export default defineConfig({\n"
-        "  testDir: './tests',\n"
-        "  fullyParallel: true,\n"
-        "  reporter: [['html', { open: 'never' }], ['list']],\n"
-        "  use: {\n"
-        "    baseURL: %s,\n"
-        "    trace: 'on-first-retry',\n"
-        "    screenshot: 'only-on-failure',\n"
-        "    video: 'retain-on-failure',\n"
-        "  },\n"
-        "  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],\n"
-        "});\n"
-    ) % json.dumps(base_url)
+        "import { defineConfig, devices } from '@playwright/test';" + chr(10)*2 +
+        "export default defineConfig({" + chr(10) +
+        "  testDir: './tests'," + chr(10) +
+        "  reporter: [['html', { open: 'never' }], ['list']]," + chr(10) +
+        "  use: { baseURL: " + json.dumps(base_url) + ", trace: 'on-first-retry'," + chr(10) +
+        "         screenshot: 'only-on-failure', video: 'retain-on-failure' }," + chr(10) +
+        "  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }]," + chr(10) +
+        "});" + chr(10)
+    )
 
     dataset = json.dumps({"baseURL": base_url, "inputs": inputs, "expected": expected}, indent=2, ensure_ascii=False)
 
@@ -164,25 +231,14 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
     }, indent=2)
 
     readme = (
-        "# " + title + "\n\n"
-        "Test Playwright **généré automatiquement par Autonoma** à partir d'un run en\n"
-        "langage naturel. Édite `tests/*.spec.ts` et `data/testdata.json` pour l'étendre.\n\n"
-        "## Installation & exécution\n\n"
-        "```bash\n"
-        "npm install\n"
-        "npx playwright install chromium\n"
-        "npm test              # lance les tests\n"
-        "npm run report        # ouvre le rapport HTML\n"
-        "```\n\n"
-        "## Structure\n\n"
-        "- `tests/` — les specs (cas de test).\n"
-        "- `data/testdata.json` — jeu de données (URL, inputs, valeurs attendues).\n"
-        "- `playwright.config.ts` — configuration (baseURL, trace, vidéo, reporter).\n\n"
-        "> Prompt d'origine : " + title + "\n"
+        "# " + title + chr(10)*2 +
+        "Playwright test **auto-generated by Autonoma**. A readable Gherkin version is" + chr(10) +
+        "in `features/`. Run: `npm install && npx playwright install chromium && npm test`." + chr(10)
     )
 
     return {
         "tests/" + slug + ".spec.ts": spec,
+        "features/" + slug + ".feature": to_gherkin(goal, steps),
         "playwright.config.ts": config,
         "data/testdata.json": dataset,
         "package.json": pkg,
@@ -190,7 +246,10 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
     }
 
 
+
 def write_project(out_dir: str, goal: str, steps: list[dict], verdict: str | None) -> list[str]:
+    """Write the generated project (spec + feature + config + data + pkg + readme)."""
+    import os
     files = build_project(goal, steps, verdict)
     written = []
     for rel, content in files.items():

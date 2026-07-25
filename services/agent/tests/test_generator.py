@@ -1,97 +1,90 @@
-"""Unit tests for deterministic intent parsing + fact-grounded selector mapping."""
+"""Unit tests for the deterministic ordered generator."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent.generator import parse_intent, select_selector, build_steps
+from agent.generator import build_steps, select_selector
 
-# a realistic the-internet /login page snapshot
 FACTS = {
     "inputs": [
-        {"id": "username", "name": "username", "type": "text", "label": "Username", "placeholder": ""},
-        {"id": "password", "name": "password", "type": "password", "label": "Password", "placeholder": ""},
+        {"id": "username", "name": "username", "type": "text", "label": "Username"},
+        {"id": "password", "type": "password", "label": "Password"},
+        {"id": "country", "name": "country", "type": "select-one", "label": "Country"},
+        {"id": "terms", "type": "checkbox", "label": "I agree"},
+        {"id": "cv", "type": "file", "label": "CV"},
+        {"id": "q", "name": "q", "type": "search"},
     ],
     "submit": 'button[type="submit"]',
 }
 
 
-def test_parse_intent_natural_language():
-    i = parse_intent("Log into https://x.com/login with username tomsmith and password Secret1! "
-                     "then verify the page contains 'You logged into a secure area'.")
-    assert i["url"] == "https://x.com/login"
-    names = {f["name"].lower(): f["value"] for f in i["fields"]}
-    assert names["username"] == "tomsmith"
-    assert names["password"] == "Secret1!"
-    assert i["expect"] == "You logged into a secure area"
+def kinds(goal, facts=FACTS):
+    return [(s["action"], s["detail"]) for s in (build_steps(goal, facts) or [])]
 
 
-def test_parse_intent_type_in_selector():
-    i = parse_intent("Go to https://x.com, type bob in #user, type pw in #pass, verify 'Welcome'")
-    d = {f["name"]: f["value"] for f in i["fields"]}
-    assert d["#user"] == "bob" and d["#pass"] == "pw"
-    assert i["expect"] == "Welcome"
+def test_login_order_and_submit():
+    k = kinds("Log into https://x.com/login with username tomsmith and password Secret1! "
+              "then verify the page contains 'You logged into a secure area'")
+    assert ("type", "#username = tomsmith") in k
+    assert ("type", "#password = Secret1!") in k  # '!' preserved
+    assert k.index(("click", 'button[type="submit"]')) > k.index(("type", "#password = Secret1!"))
+    assert k[-1] == ("assert", "body contains 'You logged into a secure area'")
 
 
-def test_select_selector_by_type_and_name():
+def test_ordering_click_before_type():
+    k = kinds("click Advanced, then type foo in #q, then click Search")
+    assert [a for a, _ in k] == ["click", "type", "click"]
+    assert k[0] == ("click", "Advanced") and k[2] == ("click", "Search")
+
+
+def test_well_specified_regression():
+    k = kinds("Go to https://x.com/login, type tomsmith in #username, type Secret1! in #password, "
+              "click button[type=submit], verify 'You logged into a secure area'")
+    assert k[0] == ("navigate", "https://x.com/login")  # trailing comma stripped
+    assert ("type", "#username = tomsmith") in k
+
+
+def test_dropdown_select():
+    assert ("select", "#country = France") in kinds("select 'France' from the country dropdown then verify 'Selected'")
+
+
+def test_checkbox():
+    k = kinds("check the 'I agree' checkbox and click Submit")
+    assert ("check", "I agree") in k and ("click", "Submit") in k
+
+
+def test_upload():
+    assert ("upload", "#cv = resume.pdf") in kinds("upload resume.pdf to the CV field")
+
+
+def test_typed_assertions():
+    k = kinds("click Login and verify the url is /home and the title is Dashboard")
+    assert ("assert_url", "/home") in k and ("assert_title", "Dashboard") in k
+    assert ("assert_disabled", "#save") in kinds("verify the #save button is disabled")
+    assert ("assert_visible", "login") in kinds("verify the login button is visible")
+    assert ("assert_hidden", "error message") in kinds("check that the error message is hidden")
+
+
+def test_french_verbs():
+    k = kinds("Aller sur https://x.fr, saisir jean dans #username, cliquer Connexion, verifier 'Bienvenue'")
+    assert ("navigate", "https://x.fr") in k
+    assert ("type", "#username = jean") in k
+    assert ("click", "Connexion") in k
+    assert ("assert", "body contains 'Bienvenue'") in k
+
+
+def test_select_selector_maps_real_input():
     assert select_selector("password", FACTS["inputs"]) == "#password"
-    assert select_selector("username", FACTS["inputs"]) == "#username"
-    # explicit css passes through
-    assert select_selector("#custom", FACTS["inputs"]) == "#custom"
+    assert select_selector("#explicit", FACTS["inputs"]) == "#explicit"
 
 
-def test_select_selector_userish_fallback():
-    inputs = [{"id": "email_field", "name": "email", "type": "email"}]
-    assert select_selector("login", inputs) == "#email_field"
+def test_no_action_returns_none():
+    assert build_steps("just look at the homepage", {"inputs": [], "submit": None}) is None
 
 
-def test_build_steps_login():
-    steps = build_steps(
-        "Log into https://x.com/login with username tomsmith and password Secret1! "
-        "then verify the page contains 'You logged into a secure area'.", FACTS)
-    kinds = [(s["action"], s["detail"]) for s in steps]
-    assert kinds[0] == ("navigate", "https://x.com/login")
-    # all fills BEFORE the click, using real stable selectors
-    assert ("type", "#username = tomsmith") in kinds
-    assert ("type", "#password = Secret1!") in kinds
-    assert kinds.index(("click", 'button[type="submit"]')) > kinds.index(("type", "#password = Secret1!"))
-    assert kinds[-1][0] == "assert" and "You logged into a secure area" in kinds[-1][1]
-
-
-def test_build_steps_returns_none_without_fields():
-    assert build_steps("just read the homepage of https://x.com", FACTS) is None
-
-
-def test_url_trailing_punctuation_stripped():
-    i = parse_intent("Go to https://x.com/login, type bob in #u, verify 'Hi'")
-    assert i["url"] == "https://x.com/login"
-
-
-def test_parse_clicks_and_expect_variants():
-    i = parse_intent("Go to https://x.com then click the Sign up button and verify you see Welcome")
-    assert "Sign up" in i["clicks"]
-    assert i["expect"] and "Welcome" in i["expect"]
-
-
-def test_build_steps_click_link_no_form():
-    facts = {"inputs": [], "submit": None}
-    steps = build_steps("Go to https://x.com, click 'Docs', check the page contains 'Guide'", facts)
-    kinds = [(s["action"], s["detail"]) for s in steps]
-    assert ("navigate", "https://x.com") in kinds
-    assert ("click", "Docs") in kinds
-    assert kinds[-1][0] == "assert" and "Guide" in kinds[-1][1]
-
-
-def test_build_steps_search():
-    facts = {"inputs": [{"id": "search_input", "name": "q", "type": "search"}], "submit": 'button[type="submit"]'}
-    steps = build_steps("Go to https://x.com and search for playwright then verify 'Results'", facts)
-    kinds = [(s["action"], s["detail"]) for s in steps]
-    assert ("type", "#search_input = playwright") in kinds
-    assert kinds[-1][0] == "assert"
-
-
-def test_explicit_click_prevents_double_submit():
-    facts = {"inputs": [{"id": "username", "type": "text"}], "submit": 'button[type="submit"]'}
-    steps = build_steps("type bob in #username, click #go, verify 'Hi'", facts)
-    clicks = [s for s in steps if s["action"] == "click"]
-    assert len(clicks) == 1 and clicks[0]["detail"] == "#go"
+def test_press_key_prevents_autosubmit():
+    k = kinds("type playwright in #q then press Enter")
+    assert ("type", "#q = playwright") in k
+    assert ("press", "Enter") in k
+    assert all(a != "click" for a, _ in k)  # no auto-submit when a key is pressed

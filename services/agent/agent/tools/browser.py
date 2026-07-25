@@ -137,6 +137,67 @@ class BrowserTool:
         ax = "\n".join(ax_lines)
         return f"title={title}\n[ACCESSIBILITY]\n{ax}\n[TEXT]\n{body[:1500]}"
 
+    async def select_option(self, target: str, option: str) -> str:
+        assert self.page
+        loc = self.page.locator(target)
+        try:
+            await loc.select_option(label=option)
+        except Exception:
+            await loc.select_option(option)  # by value/text
+        return target
+
+    async def check(self, target: str, value: bool = True) -> str:
+        assert self.page
+        loc = self.page.locator(target) if target.startswith(("#", ".", "[")) else self.page.get_by_label(target, exact=False)
+        try:
+            await (loc.first.check() if value else loc.first.uncheck())
+            return await self._stable_selector(loc) or target
+        except Exception:
+            loc2 = self.page.get_by_text(target, exact=False).first
+            await (loc2.check() if value else loc2.uncheck())
+            return "text=" + target
+
+    async def set_files(self, target: str, filepath: str) -> str:
+        assert self.page
+        await self.page.locator(target).set_input_files(filepath)
+        return target
+
+    async def press(self, key: str) -> str:
+        assert self.page
+        await self.page.keyboard.press(key or "Enter")
+        try:
+            await self.page.wait_for_load_state("domcontentloaded", timeout=6_000)
+        except Exception:
+            pass
+        await self.page.wait_for_timeout(500)
+        return key
+
+    async def current_url(self) -> str:
+        assert self.page
+        return self.page.url
+
+    async def title(self) -> str:
+        assert self.page
+        return await self.page.title()
+
+    async def element_state(self, target: str) -> dict:
+        """Return {visible, enabled, checked} for a css/text target."""
+        assert self.page
+        loc = self.page.locator(target) if target.startswith(("#", ".", "[")) else self.page.get_by_text(target, exact=False)
+        loc = loc.first
+        out = {"visible": False, "enabled": False, "checked": None, "count": 0}
+        try:
+            out["count"] = await loc.count()
+            out["visible"] = await loc.is_visible()
+            out["enabled"] = await loc.is_enabled()
+            try:
+                out["checked"] = await loc.is_checked()
+            except Exception:
+                out["checked"] = None
+        except Exception:
+            pass
+        return out
+
     async def page_facts(self) -> dict:
         """Capture the page's real form structure for fact-grounded generation:
         inputs (id/name/type/label/placeholder) and the best submit control."""
