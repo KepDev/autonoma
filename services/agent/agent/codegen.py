@@ -20,6 +20,12 @@ def _slug(text: str, n: int = 40) -> str:
     return (s[:n] or "test").strip("-")
 
 
+def _quote_attrs(sel: str) -> str:
+    """Quote unquoted attribute values so the selector is valid, e.g.
+    button[type=submit] -> button[type="submit"]."""
+    return re.sub(r'\[([\w-]+)=([\w-]+)\]', r'[\1="\2"]', sel or "")
+
+
 def _looks_like_selector(d: str) -> bool:
     d = (d or "").strip()
     return bool(d) and (d[0] in "#.[" or ("=" in d) or (" " not in d and any(c in d for c in "#.[]>")))
@@ -55,7 +61,7 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
                 body_lines.append("  await page.goto('%s', { waitUntil: 'domcontentloaded' });" % url)
         elif action == "click":
             if _looks_like_selector(detail):
-                body_lines.append("  await page.click(%s);" % json.dumps(detail))
+                body_lines.append("  await page.click(%s);" % json.dumps(_quote_attrs(detail)))
             else:
                 body_lines.append("  await page.getByText(%s, { exact: false }).first().click();" % json.dumps(detail))
         elif action == "type":
@@ -134,7 +140,7 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
         "version": "1.0.0",
         "private": True,
         "scripts": {"test": "playwright test", "report": "playwright show-report"},
-        "devDependencies": {"@playwright/test": "^1.49.1"},
+        "devDependencies": {"@playwright/test": "1.49.1"},
     }, indent=2)
 
     readme = (

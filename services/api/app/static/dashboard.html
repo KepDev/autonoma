@@ -162,7 +162,7 @@ function openRun(id){
   if(ws) ws.close();
   const proto = API.startsWith('https')?'wss':'ws';
   ws = new WebSocket(proto+'://'+location.host+'/ws/runs/'+id+'?token='+encodeURIComponent(token));
-  ws.onmessage=function(m){ const ev=JSON.parse(m.data); liveEvents.push(ev); if(currentId===id){ renderLive(); if(ev.event==='status'||ev.event==='verdict') loadRun(id); } };
+  ws.onmessage=function(m){ const ev=JSON.parse(m.data); liveEvents.push(ev); if(currentId===id){ renderLive(); if(ev.event==='status'||ev.event==='verdict'||ev.event==='verify') loadRun(id); } };
   loadRun(id);
 }
 async function loadRun(id){
@@ -181,7 +181,16 @@ async function loadRun(id){
     window._report=reportMd(r);
     body = '<pre class="obs" style="max-height:none">'+h(window._report)+'</pre><button class="sm" onclick="dlReport()">Telecharger .md</button>';
   } else if(tab==='automation'){
-    body = '<div id="autobox" class="muted">Chargement du framework Playwright...</div>';
+    var vs = r.verify_status||'';
+    var vlabel = vs==='running'?'Execution du test genere...':'Verifier (executer le test genere)';
+    var match = '';
+    if(vs==='passed'||vs==='failed'){ match = (vs===r.status) ? '<span style="color:#5fe39a">MATCH (agent='+r.status+', test genere='+vs+')</span>' : '<span style="color:#f0b46b">DIVERGENT (agent='+r.status+', test='+vs+')</span>'; }
+    var vpanel = '<div style="margin-bottom:12px;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--panel2)">'
+      + '<button class="sm" onclick="verifyRun(\''+id+'\')" '+(vs==='running'?'disabled':'')+'>'+vlabel+'</button> '
+      + (vs? badge(vs)+' '+match : '<span class="muted">Execute le .spec.ts genere et compare son verdict a celui de l agent.</span>')
+      + (r.verify_detail? '<pre class="obs" style="max-height:220px;margin-top:8px">'+h(r.verify_detail)+'</pre>' : '')
+      + '</div>';
+    body = vpanel + '<div id="autobox" class="muted">Chargement du framework Playwright...</div>';
   }
   const actions = (!r.approved? '<button class="sm" onclick="approve(\''+id+'\')">Approuver et relancer</button>' : '') + '<button class="ghost sm" onclick="loadRun(\''+id+'\')">Rafraichir</button>';
   const liveBlock = liveEvents.length? '<div style="margin-top:12px"><div class="muted" style="font-size:11px;margin-bottom:4px">LIVE</div><div class="live" id="live"></div></div>' : '';
@@ -206,6 +215,7 @@ async function loadAutomation(id){
     box.innerHTML = html;
   }catch(e){ box.innerHTML='<div class="empty">Erreur de chargement.</div>'; }
 }
+async function verifyRun(id){ try{ await api('/runs/'+id+'/verify',{method:'POST'}); }catch(e){} loadRun(id); }
 function setTab(t){ tab=t; loadRun(currentId); }
 function renderLive(){ const el=document.getElementById('live'); if(!el)return; el.innerHTML=liveEvents.map(function(e){return '<div class="ev">'+h(JSON.stringify(e))+'</div>';}).join(''); el.scrollTop=el.scrollHeight; }
 async function approve(id){ await api('/runs/'+id+'/approve',{method:'POST'}); liveEvents=[]; loadRun(id); }

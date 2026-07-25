@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from agent.providers.base import LLMProvider
 from agent.risk import is_risky
+from agent.codegen import _quote_attrs
 from agent.tools.browser import BrowserTool
 
 PLANNER_SYSTEM = (
@@ -92,10 +93,10 @@ class AgentLoop:
         if action == "navigate":
             return await browser.navigate(_extract_url(detail))
         if action == "click":
-            return await browser.click(detail)
+            return await browser.click(_quote_attrs(detail))
         if action == "type":
             sel, _, text = detail.partition("=")
-            return await browser.type_text(sel.strip(), text.strip())
+            return await browser.type_text(_quote_attrs(sel.strip()), text.strip())
         return await browser.read()
 
     async def execute(self, steps: list[dict], browser: BrowserTool,

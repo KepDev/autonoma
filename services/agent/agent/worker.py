@@ -6,6 +6,7 @@ WebSocket relay. Evidence is uploaded via the storage backend (local or S3/R2).
 import asyncio
 import json
 import os
+import shutil
 
 import redis.asyncio as aioredis
 
@@ -89,14 +90,63 @@ async def handle(redis: aioredis.Redis, run_id: str) -> None:
         await conn.close()
 
 
+async def handle_verify(redis: aioredis.Redis, run_id: str) -> None:
+    """Run the generated Playwright project and record pass/fail."""
+    conn = await db.connect()
+    proj = os.path.join(ARTIFACTS_ROOT, run_id, "playwright")
+
+    async def publish(event: dict) -> None:
+        await redis.publish(_channel(run_id), json.dumps(event))
+
+    try:
+        if not os.path.isdir(proj):
+            await db.set_verify(conn, run_id, "no_project", "No generated project.")
+            await publish({"event": "verify", "status": "no_project"})
+            return
+        await publish({"event": "verify", "status": "running"})
+
+        async def sh(*cmd):
+            pr = await asyncio.create_subprocess_exec(
+                *cmd, cwd=proj, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT)
+            try:
+                o, _ = await asyncio.wait_for(pr.communicate(), timeout=300)
+            except asyncio.TimeoutError:
+                pr.kill(); return 1, "timed out"
+            return pr.returncode, o.decode(errors="replace")
+
+        rc, log = await sh("npm", "install", "--no-audit", "--no-fund")
+        if rc != 0:
+            await db.set_verify(conn, run_id, "failed", ("npm install failed: " + log)[-2000:])
+            await publish({"event": "verify", "status": "failed"})
+            return
+        await sh("npx", "--no-install", "playwright", "install", "chromium")
+        rc, text = await sh("npx", "--no-install", "playwright", "test", "--reporter=line")
+        status = "passed" if rc == 0 else "failed"
+        await db.set_verify(conn, run_id, status, text[-2000:])
+        await publish({"event": "verify", "status": status})
+        print(f"[worker] verify {run_id} -> {status} (rc={rc})")
+    except Exception as exc:  # noqa: BLE001
+        msg = f"{type(exc).__name__}: {exc}"
+        await db.set_verify(conn, run_id, "failed", msg)
+        await publish({"event": "verify", "status": "failed"})
+        print(f"[worker] verify {run_id} errored: {msg}")
+    finally:
+        await conn.close()
+
+
 async def main() -> None:
     redis = aioredis.from_url(config.redis_url)
     print(f"[worker] up. provider={config.llm_provider} storage={get_storage().name}")
     while True:
         _, payload = await redis.blpop(RUN_QUEUE)
-        run_id = json.loads(payload)["run_id"]
-        print(f"[worker] picked run {run_id}")
-        await handle(redis, run_id)
+        msg = json.loads(payload)
+        run_id, kind = msg["run_id"], msg.get("kind", "run")
+        print(f"[worker] picked {kind} {run_id}")
+        if kind == "verify":
+            await handle_verify(redis, run_id)
+        else:
+            await handle(redis, run_id)
 
 
 if __name__ == "__main__":

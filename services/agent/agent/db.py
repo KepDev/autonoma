@@ -34,6 +34,13 @@ async def set_video(conn: asyncpg.Connection, run_id: str, video_ref: str | None
         await conn.execute("UPDATE runs SET video_path = $2 WHERE id = $1", run_id, video_ref)
 
 
+async def set_verify(conn: asyncpg.Connection, run_id: str, status: str,
+                     detail: str | None = None) -> None:
+    await conn.execute(
+        "UPDATE runs SET verify_status = $2, verify_detail = $3 WHERE id = $1",
+        run_id, status, detail)
+
+
 async def add_step(conn: asyncpg.Connection, run_id: str, idx: int, action: str,
                    detail: str, observation: str, status: str = "ok",
                    screenshot: str | None = None) -> None:

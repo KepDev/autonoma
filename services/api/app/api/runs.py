@@ -21,9 +21,9 @@ router = APIRouter(prefix="/runs", tags=["runs"])
 RUN_QUEUE = "autonoma:runs"
 
 
-async def _enqueue(run_id: str) -> None:
+async def _enqueue(run_id: str, kind: str = "run") -> None:
     redis = aioredis.from_url(settings.redis_url)
-    await redis.rpush(RUN_QUEUE, json.dumps({"run_id": run_id}))
+    await redis.rpush(RUN_QUEUE, json.dumps({"run_id": run_id, "kind": kind}))
     await redis.aclose()
 
 
@@ -86,6 +86,18 @@ async def approve_run(run_id: str, db: AsyncSession = Depends(get_db),
     return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
 
 
+@router.post("/{run_id}/verify", response_model=RunOut)
+async def verify_run(run_id: str, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(get_current_user)) -> RunOut:
+    """Execute the generated Playwright test and record its result."""
+    run = await _owned_run(run_id, db, user)
+    run.verify_status = "running"
+    run.verify_detail = None
+    await db.commit()
+    await _enqueue(run.id, kind="verify")
+    return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+
+
 @router.get("/{run_id}")
 async def get_run(run_id: str, db: AsyncSession = Depends(get_db),
                   user: User = Depends(get_current_user)) -> dict:
@@ -100,6 +112,8 @@ async def get_run(run_id: str, db: AsyncSession = Depends(get_db),
         "status": run.status,
         "verdict": run.verdict,
         "approved": run.approved,
+        "verify_status": run.verify_status,
+        "verify_detail": run.verify_detail,
         "video_path": run.video_path,
         "steps": [
             {"idx": s.idx, "action": s.action, "detail": s.detail,

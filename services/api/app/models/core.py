@@ -50,6 +50,8 @@ class Run(Base):
     verdict: Mapped[str | None] = mapped_column(Text, nullable=True)
     video_path: Mapped[str | None] = mapped_column(String, nullable=True)
     approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    verify_status: Mapped[str] = mapped_column(String, default="")   # ""|running|passed|failed|no_project
+    verify_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     model: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     steps: Mapped[list["RunStep"]] = relationship(back_populates="run", cascade="all, delete-orphan")
