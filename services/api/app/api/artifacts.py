@@ -88,6 +88,8 @@ async def automation(run_id: str, token: str = Query("")):
         for root, dirs, names in os.walk(base):
             dirs[:] = [d for d in dirs if d not in _skip]  # don't descend into deps/output
             for fn in sorted(names):
+                if fn in ("package-lock.json", "yarn.lock", ".gitignore"):
+                    continue  # generated/noise files: keep them in the zip, not the preview
                 fp = os.path.join(root, fn)
                 rel = os.path.relpath(fp, base).replace(os.sep, "/")
                 try:
