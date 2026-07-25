@@ -65,3 +65,33 @@ def test_build_steps_returns_none_without_fields():
 def test_url_trailing_punctuation_stripped():
     i = parse_intent("Go to https://x.com/login, type bob in #u, verify 'Hi'")
     assert i["url"] == "https://x.com/login"
+
+
+def test_parse_clicks_and_expect_variants():
+    i = parse_intent("Go to https://x.com then click the Sign up button and verify you see Welcome")
+    assert "Sign up" in i["clicks"]
+    assert i["expect"] and "Welcome" in i["expect"]
+
+
+def test_build_steps_click_link_no_form():
+    facts = {"inputs": [], "submit": None}
+    steps = build_steps("Go to https://x.com, click 'Docs', check the page contains 'Guide'", facts)
+    kinds = [(s["action"], s["detail"]) for s in steps]
+    assert ("navigate", "https://x.com") in kinds
+    assert ("click", "Docs") in kinds
+    assert kinds[-1][0] == "assert" and "Guide" in kinds[-1][1]
+
+
+def test_build_steps_search():
+    facts = {"inputs": [{"id": "search_input", "name": "q", "type": "search"}], "submit": 'button[type="submit"]'}
+    steps = build_steps("Go to https://x.com and search for playwright then verify 'Results'", facts)
+    kinds = [(s["action"], s["detail"]) for s in steps]
+    assert ("type", "#search_input = playwright") in kinds
+    assert kinds[-1][0] == "assert"
+
+
+def test_explicit_click_prevents_double_submit():
+    facts = {"inputs": [{"id": "username", "type": "text"}], "submit": 'button[type="submit"]'}
+    steps = build_steps("type bob in #username, click #go, verify 'Hi'", facts)
+    clicks = [s for s in steps if s["action"] == "click"]
+    assert len(clicks) == 1 and clicks[0]["detail"] == "#go"
