@@ -76,7 +76,10 @@ class TestCaseStep(BaseModel):
 class TestCaseIn(BaseModel):
     name: str
     base_url: str | None = None
-    steps: list[dict]
+    # Accept structured steps ({action,target,value}) AND free-text
+    # sentences (plain strings). Free-text is parsed live by from_structured
+    # -- this is how UnifyQA sends its human-written test-case steps.
+    steps: list[dict | str]
     auto_approve: bool = False
 
 

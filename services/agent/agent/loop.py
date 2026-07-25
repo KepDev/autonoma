@@ -364,7 +364,7 @@ class AgentLoop:
                         facts = await browser.page_facts()
                     except Exception:  # noqa: BLE001
                         facts = {"inputs": [], "submit": None}
-                    sub = build_steps(detail, facts) or []
+                    sub = build_steps(detail, facts, autosubmit=False) or []
                     steps[i:i] = [st for st in sub if st.get("action") != "navigate"]
                     continue
                 sr = await self._run_action(len(results), action, detail,
