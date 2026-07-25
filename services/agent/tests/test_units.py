@@ -65,11 +65,25 @@ def test_build_project_login():
     files = build_project("login test", steps, "passed")
     spec = next(v for k, v in files.items() if k.endswith(".spec.ts"))
     assert "page.goto(data.baseURL" in spec
-    assert 'page.fill("#username", data.inputs.username)' in spec
-    assert 'page.click("button[type=\\"submit\\"]")' in spec or 'button[type="submit"]' in spec
+    assert 'page.locator("#username").fill(data.inputs.username)' in spec
+    assert 'button[type=' in spec  # submit selector present (quotes escaped in JS)
     assert "toContainText" in spec
     import json
     data = json.loads(files["data/testdata.json"])
     assert data["inputs"]["username"] == "bob"
     assert data["baseURL"] == "https://x.com/login"
     assert "playwright.config.ts" in files and "package.json" in files
+
+
+def test_codegen_canonical_locators():
+    steps = [
+        {"action": "navigate", "detail": "https://x.com"},
+        {"action": "type", "detail": "label=Username = bob"},
+        {"action": "click", "detail": "text=Login"},
+        {"action": "click", "detail": "role=button"},
+        {"action": "assert", "detail": "body contains Hi"},
+    ]
+    spec = next(v for k, v in build_project("t", steps, "ok").items() if k.endswith(".spec.ts"))
+    assert 'getByLabel("Username").fill(data.inputs.username)' in spec
+    assert 'getByText("Login"' in spec
+    assert "getByRole('button')" in spec

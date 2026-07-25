@@ -64,10 +64,10 @@ class BrowserTool:
                     resolved = val
                 elif kind == "text":
                     await self.page.get_by_text(val, exact=False).first.click(timeout=6_000)
-                    resolved = val
+                    resolved = "text=" + val
                 else:
                     await self.page.get_by_role("button").first.click(timeout=6_000)
-                    resolved = "button"
+                    resolved = "role=button"
                 try:
                     await self.page.wait_for_load_state("domcontentloaded", timeout=8_000)
                 except Exception:
@@ -78,10 +78,27 @@ class BrowserTool:
                 last = e
         raise last if last is not None else RuntimeError("click failed: no candidate matched")
 
-    async def type_text(self, selector: str, text: str) -> str:
+    async def type_text(self, target: str, text: str) -> str:
+        """Fill a field, resolving imperfect targets. Returns the locator that
+        worked (a css selector, or 'label=/placeholder=/role=<name>')."""
         assert self.page
-        await self.page.fill(selector, text)
-        return f"typed into {selector}"
+        try:
+            await self.page.fill(target, text, timeout=5_000)
+            return target
+        except Exception:
+            pass
+        candidates = (
+            ("label", self.page.get_by_label(target, exact=False)),
+            ("placeholder", self.page.get_by_placeholder(target, exact=False)),
+            ("role", self.page.get_by_role("textbox", name=target)),
+        )
+        for kind, loc in candidates:
+            try:
+                await loc.first.fill(text, timeout=4_000)
+                return kind + "=" + target
+            except Exception:
+                continue
+        raise RuntimeError("type failed: no field matched " + repr(target))
 
     async def read(self) -> str:
         """Compact text + accessibility snapshot for the LLM to reason on."""

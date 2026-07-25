@@ -40,6 +40,25 @@ def _expected_from_assert(detail: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+def _locator_expr(d: str) -> str:
+    """Turn a resolved locator (css, or text=/label=/placeholder=/role=X) into a
+    valid Playwright JS locator expression."""
+    d = (d or "").strip()
+    if d == "role=button":
+        return "page.getByRole('button').first()"
+    if d.startswith("role="):
+        return "page.getByRole('textbox', { name: %s })" % json.dumps(d[5:])
+    if d.startswith("text="):
+        return "page.getByText(%s, { exact: false }).first()" % json.dumps(d[5:])
+    if d.startswith("label="):
+        return "page.getByLabel(%s)" % json.dumps(d[6:])
+    if d.startswith("placeholder="):
+        return "page.getByPlaceholder(%s)" % json.dumps(d[12:])
+    if _looks_like_selector(d):
+        return "page.locator(%s)" % json.dumps(_quote_attrs(d))
+    return "page.getByText(%s, { exact: false }).first()" % json.dumps(d)
+
+
 def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str, str]:
     """Return {relative_path: file_contents} for the generated project."""
     base_url = ""
@@ -60,19 +79,20 @@ def build_project(goal: str, steps: list[dict], verdict: str | None) -> dict[str
             else:
                 body_lines.append("  await page.goto('%s', { waitUntil: 'domcontentloaded' });" % url)
         elif action == "click":
-            if _looks_like_selector(detail):
-                body_lines.append("  await page.click(%s);" % json.dumps(_quote_attrs(detail)))
-            else:
-                body_lines.append("  await page.getByText(%s, { exact: false }).first().click();" % json.dumps(detail))
+            body_lines.append("  await %s.click();" % _locator_expr(detail))
         elif action == "type":
-            sel, _, text = detail.partition("=")
+            if " = " in detail:
+                sel, text = detail.rsplit(" = ", 1)
+            else:
+                sel, _, text = detail.partition("=")
             sel, text = sel.strip(), text.strip()
-            base = _slug(sel, 24).replace("-", "_") or "value"
+            field = sel.split("=", 1)[1] if sel.startswith(("label=", "placeholder=", "role=")) else sel
+            base = _slug(field, 24).replace("-", "_") or "value"
             key, n = base, 2
             while key in inputs:
                 key, n = f"{base}_{n}", n + 1
             inputs[key] = text
-            body_lines.append("  await page.fill(%s, data.inputs.%s);" % (json.dumps(sel), key))
+            body_lines.append("  await %s.fill(data.inputs.%s);" % (_locator_expr(sel), key))
         elif action == "assert":
             exp = _expected_from_assert(detail)
             cls = re.match(r"class\s*=\s*(\S+)", detail.strip())

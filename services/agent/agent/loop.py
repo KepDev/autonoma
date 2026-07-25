@@ -1,9 +1,6 @@
-"""Agent loop: Planner -> Executor -> Validator -> Report.
-
-Planning is robust with small local models: it uses the provider's JSON mode
-(Ollama `format: json`), a low temperature, disables chain-of-thought, and
-retries a few times so a tiny model reliably emits a usable multi-step plan.
-"""
+"""Agent loop — grounded ReAct: observe the live page, decide ONE action, act,
+repeat until the goal is done. Robust with small local models (Ollama JSON mode,
+low temperature, no chain-of-thought, retries, deterministic assertions)."""
 from __future__ import annotations
 
 import json
@@ -19,23 +16,26 @@ from agent.tools.browser import BrowserTool
 _PLAN_EXAMPLE = json.dumps({"steps": [
     {"action": "navigate", "detail": "https://s.test/login"},
     {"action": "type", "detail": "#user = alice"},
-    {"action": "type", "detail": "#pass = pw"},
     {"action": "click", "detail": "#go"},
     {"action": "assert", "detail": "body contains Welcome"},
 ]})
 
 PLANNER_SYSTEM = (
     "You are a QA planner. Output ONLY a JSON object with one key 'steps' whose "
-    "value is an array of step objects. Each step has 'action' (one of navigate, "
-    "click, type, assert) and 'detail' (a string). "
-    "For navigate, detail is ONLY the absolute URL (starting with http:// or https://). "
-    "For type, detail is 'css_selector = text to type'. "
-    "For click, detail is a CSS selector or the visible text of the control. "
-    "Always finish with an assert step whose detail names the CONCRETE expected text "
-    "(e.g. body contains Welcome) or a selector to verify. "
-    "IMPORTANT: use the EXACT urls, css selectors and values written in the goal; "
-    "never invent selectors. The following only shows the JSON shape, do NOT reuse "
-    "its selectors: " + _PLAN_EXAMPLE
+    "value is an array of step objects (action, detail). "
+    "The following only shows the JSON shape: " + _PLAN_EXAMPLE
+)
+DECIDE_SYSTEM = (
+    "You are a QA agent driving a web browser to accomplish a goal. You are given "
+    "the goal, the CURRENT page (its accessible elements and text) and the actions "
+    "already done. Decide the SINGLE next action and output ONLY a JSON object with "
+    "keys 'action' and 'detail'. action is one of navigate, click, type, assert, finish. "
+    "Ground your choice on elements actually present in the CURRENT page. "
+    "For navigate, detail is the absolute URL. "
+    "For type, detail is 'field = value' where field is the input's visible label or its css selector. "
+    "For click, detail is the visible text of the button or link (or a css selector). "
+    "For assert, detail is the exact text that proves the goal succeeded. "
+    "Use finish once the goal is achieved. Prefer values/selectors written in the goal."
 )
 VALIDATOR_SYSTEM = (
     "You are a QA validator. Output ONLY a JSON object with keys 'passed' "
@@ -44,6 +44,7 @@ VALIDATOR_SYSTEM = (
 
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
 _ACTIONS = ("navigate", "click", "type", "assert")
+_DECISIONS = ("navigate", "click", "type", "assert", "finish")
 
 
 def _extract_url(detail: str) -> str:
@@ -70,6 +71,23 @@ def _parse_steps(raw: str) -> list[dict]:
     if isinstance(data, list):
         return data
     return []
+
+
+def _parse_decision(raw: str) -> dict:
+    """Parse a single {'action','detail'} decision from the model output."""
+    raw = (raw or "").strip()
+    data = None
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        try:
+            data = json.loads(raw[raw.index("{"): raw.rindex("}") + 1])
+        except (ValueError, json.JSONDecodeError):
+            return {}
+    if isinstance(data, dict):
+        return {"action": str(data.get("action", "")).strip().lower(),
+                "detail": str(data.get("detail", "")).strip()}
+    return {}
 
 
 @dataclass
@@ -107,7 +125,7 @@ class AgentLoop:
         self.max_retries = max_retries
 
     async def plan(self, goal: str) -> list[dict]:
-        """Ask the model for a JSON plan; retry until it yields real steps."""
+        """Legacy upfront plan (kept as a fallback / for tests)."""
         for _ in range(3):
             try:
                 raw = await self.provider.complete(PLANNER_SYSTEM, goal, json_mode=True)
@@ -118,10 +136,27 @@ class AgentLoop:
                 return steps
         return [{"action": "read", "detail": "inspect current page"}]
 
+    async def decide_next(self, goal: str, observation: str, history: list[dict]) -> dict:
+        """Grounded decision: pick the next action from the CURRENT page."""
+        done = "\n".join(
+            f"{i + 1}. {h['action']} {h['detail']} -> {h['status']}"
+            for i, h in enumerate(history)
+        ) or "(none yet)"
+        user = (
+            f"GOAL: {goal}\n\nCURRENT PAGE:\n{observation[:2500]}\n\n"
+            f"ACTIONS ALREADY DONE:\n{done}\n\nWhat is the single next action?"
+        )
+        for _ in range(2):
+            try:
+                raw = await self.provider.complete(DECIDE_SYSTEM, user, json_mode=True)
+            except Exception:  # noqa: BLE001
+                continue
+            d = _parse_decision(raw)
+            if d.get("action") in _DECISIONS:
+                return d
+        return {"action": "finish", "detail": ""}
+
     async def _do(self, action: str, detail: str, browser: BrowserTool) -> tuple[str, str]:
-        """Run one step. Returns (observation, effective_detail) where
-        effective_detail is the concrete selector/URL that actually worked, so
-        the generated Playwright test replays a valid selector."""
         if action == "navigate":
             url = _extract_url(detail)
             return await browser.navigate(url), url
@@ -129,70 +164,60 @@ class AgentLoop:
             resolved = await browser.click(_quote_attrs(detail))
             return f"clicked {resolved}", resolved
         if action == "type":
-            sel, _, text = detail.partition("=")
-            sel = _quote_attrs(sel.strip())
-            obs = await browser.type_text(sel, text.strip())
-            return obs, f"{sel} = {text.strip()}"
+            if " = " in detail:
+                sel, value = detail.rsplit(" = ", 1)
+            else:
+                sel, _, value = detail.partition("=")
+            resolved = await browser.type_text(_quote_attrs(sel.strip()), value.strip())
+            return "typed into " + resolved, resolved + " = " + value.strip()
         return await browser.read(), detail
 
-    async def execute(self, steps: list[dict], browser: BrowserTool,
-                      shots_dir: str | None = None, on_step=None,
-                      approved: bool = False) -> list[StepResult]:
-        results: list[StepResult] = []
-        for i, step in enumerate(steps):
-            action, detail = step.get("action", "read"), step.get("detail", "")
-            if is_risky(action, detail) and not approved:
-                results.append(StepResult(i, action, detail,
-                                          "blocked: requires human approval", "blocked"))
-                if on_step is not None:
-                    await on_step({"idx": i, "action": action, "detail": detail, "status": "blocked"})
-                continue
-            if action == "assert":
-                exp = _expected_from_assert(detail)
-                try:
-                    txt = await browser.full_text()
-                except Exception:
-                    txt = ""
-                if exp and exp.lower() in txt.lower():
-                    obs, status = "assert passed: found " + repr(exp), "ok"
-                elif exp:
-                    obs, status = "assert failed: expected " + repr(exp) + " not found", "failed"
-                else:
-                    obs, status = txt[:800], "ok"
-                shot = None
-                if shots_dir:
-                    try:
-                        shot = os.path.join(shots_dir, f"step_{i:02d}.png")
-                        await browser.screenshot(shot)
-                    except Exception:
-                        shot = None
-                sr = StepResult(i, action, detail, obs, status, shot, 1)
-                results.append(sr)
-                if on_step is not None:
-                    await on_step({"idx": sr.idx, "action": sr.action, "detail": sr.detail,
-                                   "status": sr.status, "screenshot": sr.screenshot})
-                continue
-            obs, status, attempts, eff = "", "ok", 0, detail
-            for attempt in range(1, self.max_retries + 2):
-                attempts = attempt
+    async def _run_action(self, i: int, action: str, detail: str, browser: BrowserTool,
+                          shots_dir: str | None, on_step, approved: bool) -> StepResult:
+        if is_risky(action, detail) and not approved:
+            sr = StepResult(i, action, detail, "blocked: requires human approval", "blocked")
+        elif action == "assert":
+            exp = _expected_from_assert(detail)
+            try:
+                txt = await browser.full_text()
+            except Exception:  # noqa: BLE001
+                txt = ""
+            if exp and exp.lower() in txt.lower():
+                obs, status = "assert passed: found " + repr(exp), "ok"
+            elif exp:
+                obs, status = "assert failed: expected " + repr(exp) + " not found", "failed"
+            else:
+                obs, status = txt[:800], "ok"
+            sr = StepResult(i, action, detail, obs, status)
+        else:
+            obs, status, eff = "", "ok", detail
+            for _ in range(self.max_retries + 1):
                 try:
                     obs, eff = await self._do(action, detail, browser)
                     status = "ok"
                     break
                 except Exception as exc:  # noqa: BLE001
                     obs, status = f"error: {exc}", "error"
-            shot = None
-            if shots_dir:
-                try:
-                    shot = os.path.join(shots_dir, f"step_{i:02d}.png")
-                    await browser.screenshot(shot)
-                except Exception:
-                    shot = None
-            sr = StepResult(i, action, eff, obs, status, shot, attempts)
-            results.append(sr)
-            if on_step is not None:
-                await on_step({"idx": sr.idx, "action": sr.action, "detail": sr.detail,
-                               "status": sr.status, "screenshot": sr.screenshot})
+            sr = StepResult(i, action, eff, obs, status)
+        if shots_dir:
+            try:
+                sr.screenshot = os.path.join(shots_dir, f"step_{i:02d}.png")
+                await browser.screenshot(sr.screenshot)
+            except Exception:  # noqa: BLE001
+                sr.screenshot = None
+        if on_step is not None:
+            await on_step({"idx": sr.idx, "action": sr.action, "detail": sr.detail,
+                           "status": sr.status, "screenshot": sr.screenshot})
+        return sr
+
+    async def execute(self, steps: list[dict], browser: BrowserTool,
+                      shots_dir: str | None = None, on_step=None,
+                      approved: bool = False) -> list[StepResult]:
+        results: list[StepResult] = []
+        for i, step in enumerate(steps):
+            results.append(await self._run_action(
+                i, step.get("action", "read"), step.get("detail", ""),
+                browser, shots_dir, on_step, approved))
         return results
 
     @staticmethod
@@ -232,7 +257,14 @@ class AgentLoop:
         return False, "validator could not parse a verdict"
 
     async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None,
-                  approved: bool = False) -> RunResult:
+                  approved: bool = False, max_steps: int = 12) -> RunResult:
+        """Hybrid plan-then-repair.
+
+        A single fast upfront plan (2 LLM calls) drives the run — practical even
+        with a tiny local model on CPU. If a non-assert step ERRORS, the agent
+        re-grounds JUST that step on the live page (one decide_next call) and
+        retries, so imperfect selectors self-heal without ReAct's per-step cost.
+        """
         shots_dir = None
         if artifacts_dir:
             shots_dir = os.path.join(artifacts_dir, "shots")
@@ -240,8 +272,27 @@ class AgentLoop:
         steps = await self.plan(goal)
         browser = BrowserTool()
         await browser.start(headless=True, video_dir=artifacts_dir)
+        results: list[StepResult] = []
+        history: list[dict] = []
         try:
-            results = await self.execute(steps, browser, shots_dir, on_step, approved)
+            for step in steps:
+                if len(results) >= max_steps:
+                    break
+                action, detail = step.get("action", "read"), step.get("detail", "")
+                sr = await self._run_action(len(results), action, detail,
+                                            browser, shots_dir, on_step, approved)
+                # Self-heal: a failed non-assert step is re-grounded on the page.
+                if sr.status == "error" and action != "assert":
+                    try:
+                        obs = await browser.read()
+                    except Exception:  # noqa: BLE001
+                        obs = ""
+                    fix = await self.decide_next(goal, obs, history)
+                    if fix.get("action") in _ACTIONS and (fix["action"], fix.get("detail", "")) != (action, detail):
+                        sr = await self._run_action(len(results), fix["action"], fix.get("detail", ""),
+                                                    browser, shots_dir, on_step, approved)
+                results.append(sr)
+                history.append({"action": sr.action, "detail": sr.detail, "status": sr.status})
         finally:
             await browser.stop()
         passed, verdict = await self.validate(goal, results)
