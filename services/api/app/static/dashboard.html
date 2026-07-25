@@ -3,95 +3,176 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Autonoma — Console</title>
+<title>Autonoma — AI QA Engineer</title>
 <style>
-  :root{--bg:#0b0b12;--panel:#14141f;--panel2:#1b1b29;--bd:#26263a;--fg:#e8e8ee;--mut:#9a9ab0;--acc:#6d5efc;--acc2:#8b7dff;}
+  :root{
+    --bg:#08080e; --panel:#12121c; --panel2:#181826; --panel3:#1e1e30;
+    --bd:#26263a; --bd2:#33334d; --fg:#ececf3; --mut:#9a9ab5; --mut2:#6c6c85;
+    --acc:#7c6cff; --acc2:#a08cff; --grad:linear-gradient(135deg,#7c6cff,#9d5cff);
+    --ok:#4ade80; --okbg:#0e3d24; --warn:#fbbf5c; --warnbg:#3d2a0e;
+    --err:#ff7a90; --errbg:#3d1420; --info:#6cc0ff; --infobg:#0e2c44;
+  }
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:14px}
-  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:var(--acc);color:#fff}
-  button.ghost{background:transparent;border:1px solid var(--bd);color:var(--fg)}
-  button.sm{padding:5px 10px;font-size:12px}
-  button:disabled{opacity:.5;cursor:default}
-  input,textarea,select{font:inherit;background:#0f0f1a;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:9px}
-  textarea{width:100%;resize:vertical;min-height:64px}
-  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;text-transform:uppercase}
-  .b-queued{background:#33334d;color:#c9c9e6}
-  .b-running{background:#12324f;color:#7fc0ff;animation:pulse 1.2s infinite}
-  .b-passed{background:#0e3d24;color:#5fe39a}
-  .b-failed{background:#4a2a10;color:#f0b46b}
-  .b-error{background:#4a1420;color:#ff8ba0}
-  .b-blocked{background:#432a00;color:#ffc46b}
-  @keyframes pulse{50%{opacity:.55}}
-  #login{max-width:360px;margin:12vh auto;padding:24px;background:var(--panel);border:1px solid var(--bd);border-radius:14px}
-  #login h1{margin:.2em 0 .6em;font-size:22px}
+  html,body{height:100%}
+  body{margin:0;font-family:'Segoe UI',system-ui,Roboto,sans-serif;
+    background:radial-gradient(1200px 600px at 80% -10%,rgba(124,108,255,.10),transparent 60%),var(--bg);
+    color:var(--fg);font-size:14px;line-height:1.5}
+  button{font:inherit;cursor:pointer;border:0;border-radius:9px;padding:9px 15px;background:var(--grad);
+    color:#fff;font-weight:600;transition:transform .06s,filter .15s;box-shadow:0 4px 14px rgba(124,108,255,.25)}
+  button:hover{filter:brightness(1.08)} button:active{transform:translateY(1px)}
+  button.ghost{background:var(--panel3);border:1px solid var(--bd2);color:var(--fg);box-shadow:none;font-weight:500}
+  button.ghost:hover{border-color:var(--acc)}
+  button.sm{padding:6px 11px;font-size:12.5px}
+  button:disabled{opacity:.45;cursor:default;filter:none;transform:none}
+  input,textarea,select{font:inherit;background:#0c0c16;color:var(--fg);border:1px solid var(--bd);
+    border-radius:9px;padding:10px 12px;outline:none;transition:border-color .15s}
+  input:focus,textarea:focus,select:focus{border-color:var(--acc)}
+  textarea{width:100%;resize:vertical;min-height:70px;font-family:inherit}
+  a{color:var(--acc2);text-decoration:none}
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+    font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+  .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
+  .b-queued{background:#2a2a40;color:#b9b9d6}
+  .b-running{background:var(--infobg);color:var(--info);animation:pulse 1.3s infinite}
+  .b-passed{background:var(--okbg);color:var(--ok)}
+  .b-failed{background:var(--warnbg);color:var(--warn)}
+  .b-error{background:var(--errbg);color:var(--err)}
+  .b-blocked{background:#3d2e0e;color:var(--warn)}
+  .b-no_project{background:#2a2a40;color:var(--mut)}
+  @keyframes pulse{50%{opacity:.5}}
+  @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  #login{max-width:400px;margin:11vh auto;padding:32px;background:var(--panel);
+    border:1px solid var(--bd);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.4);animation:fadein .3s}
+  .logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:22px;letter-spacing:-.3px}
+  .logo .mark{width:34px;height:34px;border-radius:9px;background:var(--grad);display:grid;place-items:center;
+    font-size:18px;box-shadow:0 4px 14px rgba(124,108,255,.4)}
+  .logo span{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  #login .pitch{color:var(--mut);font-size:13px;margin:14px 0 20px}
   #login input{width:100%;margin:6px 0}
-  .row{display:flex;gap:8px}
-  .topbar{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--bd);background:var(--panel)}
-  .brand{font-weight:800}.brand span{color:var(--acc2)}
-  .grid{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:16px;align-items:start}
-  .card{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:14px}
-  .card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;color:var(--mut)}
-  .runlist{max-height:64vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
-  .runitem{padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--panel2);cursor:pointer}
-  .runitem:hover{border-color:var(--acc)}
-  .runitem.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-  .runitem .p{font-size:13px;margin-top:4px;color:#cfcfe0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .muted{color:var(--mut)}
-  .tabs{display:flex;gap:6px;margin:12px 0}
-  .tab{padding:6px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--bd);font-size:13px;cursor:pointer}
-  .tab.active{background:var(--acc);border-color:var(--acc);color:#fff}
-  .step{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel2)}
-  .step .hd{display:flex;align-items:center;gap:8px}
-  .step .obs{margin-top:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#b9b9cf;white-space:pre-wrap;background:#0d0d16;border-radius:8px;padding:8px;max-height:150px;overflow:auto}
-  .thumb{margin-top:8px;max-height:120px;border-radius:8px;border:1px solid var(--bd);cursor:zoom-in}
-  .finding{border-left:3px solid;padding:8px 10px;border-radius:8px;background:var(--panel2);margin-bottom:8px}
-  .f-high{border-color:#ff6b81}.f-warning{border-color:#ffc46b}
-  .live{font-family:ui-monospace,monospace;font-size:12px;background:#0d0d16;border:1px solid var(--bd);border-radius:10px;padding:10px;max-height:160px;overflow:auto}
-  .live .ev{padding:1px 0;color:#a9c7ff}
-  .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:50}
-  .lightbox img{max-width:92vw;max-height:92vh;border-radius:10px}
-  .empty{color:var(--mut);text-align:center;padding:40px}
-  video{width:100%;border-radius:10px;background:#000}
-  .hd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
-  .kpi div b{display:block;font-size:18px}
+  .row{display:flex;gap:9px}
+  .topbar{display:flex;align-items:center;gap:14px;padding:13px 22px;border-bottom:1px solid var(--bd);
+    background:rgba(18,18,28,.7);backdrop-filter:blur(10px);position:sticky;top:0;z-index:20}
+  .topbar .tag{color:var(--mut);font-size:12.5px;padding-left:14px;border-left:1px solid var(--bd2)}
+  .avatar{width:30px;height:30px;border-radius:50%;background:var(--grad);display:grid;place-items:center;
+    font-weight:700;font-size:13px;color:#fff}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:18px;padding:18px;align-items:start;max-width:1500px;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--bd);border-radius:16px;padding:18px;animation:fadein .25s}
+  .card h3{margin:0 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut2);font-weight:700}
+  .muted{color:var(--mut)} .mut2{color:var(--mut2)}
+  .stat{display:flex;gap:16px;margin-bottom:12px}
+  .stat div{flex:1;background:var(--panel2);border:1px solid var(--bd);border-radius:11px;padding:10px 12px}
+  .stat b{display:block;font-size:20px;font-weight:800}
+  .stat small{color:var(--mut2);font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+  .seg{display:flex;background:var(--panel2);border:1px solid var(--bd);border-radius:10px;padding:3px;margin-bottom:11px}
+  .seg button{flex:1;background:transparent;box-shadow:none;color:var(--mut);font-weight:600;padding:7px;border-radius:7px}
+  .seg button.on{background:var(--panel3);color:var(--fg);box-shadow:0 1px 6px rgba(0,0,0,.3)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+  .chip{font-size:11.5px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--bd);
+    color:var(--mut);cursor:pointer;transition:.15s}
+  .chip:hover{border-color:var(--acc);color:var(--fg)}
+  .searchrow{display:flex;gap:8px;margin-bottom:10px}
+  .runlist{max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:7px}
+  .runitem{padding:11px 12px;border:1px solid var(--bd);border-left:3px solid var(--bd2);border-radius:11px;
+    background:var(--panel2);cursor:pointer;transition:.15s}
+  .runitem:hover{border-color:var(--acc);background:var(--panel3)}
+  .runitem.active{border-color:var(--acc);border-left-color:var(--acc);background:var(--panel3);box-shadow:0 0 0 1px var(--acc)}
+  .runitem.st-passed{border-left-color:var(--ok)} .runitem.st-failed{border-left-color:var(--warn)}
+  .runitem.st-error{border-left-color:var(--err)} .runitem.st-running{border-left-color:var(--info)}
+  .runitem .p{font-size:13px;margin-top:5px;color:#d3d3e2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .runitem .meta{display:flex;align-items:center;gap:8px}
+  .runitem .meta code{font-size:10.5px;color:var(--mut2)}
+  #detail{min-height:70vh}
+  .dhead{display:flex;align-items:flex-start;gap:12px}
+  .dhead .title{flex:1;font-size:15px;font-weight:600;line-height:1.4}
+  .verdict{margin-top:8px;padding:9px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--bd);
+    font-size:13px;color:var(--mut)}
+  .kpi{display:flex;gap:12px;margin:14px 0}
+  .kpi div{background:var(--panel2);border:1px solid var(--bd);border-radius:10px;padding:8px 14px;text-align:center}
+  .kpi b{display:block;font-size:17px;font-weight:800} .kpi small{color:var(--mut2);font-size:10.5px;text-transform:uppercase}
+  .hd-actions{display:flex;gap:9px;flex-wrap:wrap;margin:6px 0 4px}
+  .tabs{display:flex;gap:6px;margin:16px 0 14px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+  .tab{padding:8px 14px;border-radius:9px 9px 0 0;background:transparent;font-size:13px;cursor:pointer;
+    color:var(--mut);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tab:hover{color:var(--fg)}
+  .tab.active{color:var(--fg);border-bottom-color:var(--acc)}
+  .step{border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:9px;background:var(--panel2);animation:fadein .2s}
+  .step .hd{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .step .act{font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px;background:var(--panel3);color:var(--acc2)}
+  .step .dt{color:var(--mut);font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+  .obs{margin-top:9px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#bdbdd4;white-space:pre-wrap;
+    background:#0b0b14;border:1px solid var(--bd);border-radius:9px;padding:10px;max-height:170px;overflow:auto}
+  .thumb{margin-top:9px;max-height:130px;border-radius:9px;border:1px solid var(--bd);cursor:zoom-in;transition:.15s}
+  .thumb:hover{border-color:var(--acc)}
+  .finding{border-left:3px solid;padding:10px 13px;border-radius:9px;background:var(--panel2);margin-bottom:9px}
+  .f-high{border-color:var(--err)} .f-warning{border-color:var(--warn)}
+  .live{font-family:ui-monospace,monospace;font-size:11.5px;background:#0b0b14;border:1px solid var(--bd);
+    border-radius:10px;padding:11px;max-height:170px;overflow:auto}
+  .live .ev{padding:1.5px 0;color:#9cc3ff}
+  .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:60}
+  .lightbox img{max-width:92vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 80px rgba(0,0,0,.6)}
+  .empty{color:var(--mut2);text-align:center;padding:48px 20px}
+  .empty .big{font-size:40px;opacity:.35;margin-bottom:10px}
+  video{width:100%;border-radius:12px;background:#000;border:1px solid var(--bd)}
+  .matchbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 15px;border-radius:12px;
+    background:var(--panel2);border:1px solid var(--bd);margin-bottom:14px}
+  .match-ok{color:var(--ok);font-weight:700} .match-div{color:var(--warn);font-weight:700}
+  .filehdr{display:flex;align-items:center;gap:8px;margin:14px 0 5px;font-size:12.5px}
+  .filehdr .fn{font-family:ui-monospace,monospace;color:var(--fg)}
+  .filehdr .pill{font-size:10px;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:999px;font-weight:700}
+  .pill-pw{background:var(--infobg);color:var(--info)} .pill-bdd{background:#123d2a;color:var(--ok)}
+  .pill-cfg{background:#2a2a40;color:var(--mut)}
 </style>
 </head>
 <body>
-
 <div id="login">
-  <h1>Autonoma <span class="muted" style="font-size:13px">AI QA Engineer</span></h1>
-  <input id="lg-email" placeholder="email" value="me@example.com"/>
+  <div class="logo"><span class="mark">🛡️</span> Auto<span>noma</span></div>
+  <div class="pitch">Décris un test en langage naturel — ou importe un cas de test.
+    Autonoma génère un test <b>Playwright</b> fiable + un scénario <b>Gherkin</b>, l'exécute
+    et te livre les preuves. Aucun code à écrire.</div>
+  <input id="lg-email" placeholder="email" value="demo_dashboard@autonoma-demo.com"/>
   <input id="lg-pass" type="password" placeholder="mot de passe" value="password"/>
-  <div class="row" style="margin-top:8px">
+  <div class="row" style="margin-top:12px">
     <button style="flex:1" onclick="auth('login')">Se connecter</button>
-    <button class="ghost" style="flex:1" onclick="auth('register')">Creer un compte</button>
+    <button class="ghost" style="flex:1" onclick="auth('register')">Créer un compte</button>
   </div>
-  <div id="lg-err" class="muted" style="margin-top:8px;color:#ff8ba0"></div>
+  <div id="lg-err" class="muted" style="margin-top:10px;color:var(--err)"></div>
 </div>
 
 <div id="app" style="display:none">
   <div class="topbar">
-    <div class="brand">Auto<span>noma</span></div>
-    <div class="muted">Console de pilotage</div>
+    <div class="logo" style="font-size:18px"><span class="mark" style="width:28px;height:28px;font-size:15px">🛡️</span> Auto<span>noma</span></div>
+    <div class="tag">AI QA Engineer · génère des tests fiables</div>
     <div style="flex:1"></div>
-    <div class="muted" id="who"></div>
-    <button class="ghost sm" onclick="logout()">Deconnexion</button>
+    <div class="avatar" id="avatar">?</div>
+    <div class="muted" id="who" style="font-size:13px"></div>
+    <button class="ghost sm" onclick="logout()">Déconnexion</button>
   </div>
   <div class="grid">
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="card">
-        <h3>Nouveau run</h3>
-        <textarea id="prompt" placeholder="Decris la tache en langage naturel..."></textarea>
-        <label class="row" style="align-items:center;gap:6px;margin:8px 0;font-size:13px">
-          <input type="checkbox" id="auto"/> Auto-approuver les actions risquees
+        <h3>Nouveau test</h3>
+        <div class="seg">
+          <button id="mode-nl" class="on" onclick="setMode('nl')">Langage naturel</button>
+          <button id="mode-tc" onclick="setMode('tc')">Cas de test (UnifyQA)</button>
+        </div>
+        <div id="pane-nl">
+          <textarea id="prompt" placeholder="Ex : Va sur https://the-internet.herokuapp.com/login, connecte-toi avec tomsmith / SuperSecretPassword! et vérifie 'You logged into a secure area'"></textarea>
+          <div class="chips" id="examples"></div>
+        </div>
+        <div id="pane-tc" style="display:none">
+          <textarea id="tcjson" style="min-height:150px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+          <div class="mut2" style="font-size:11.5px;margin-top:6px">Format structuré (env + steps typés + résultat attendu). C'est ce qu'UnifyQA enverra.</div>
+        </div>
+        <label class="row" style="align-items:center;gap:7px;margin:11px 0;font-size:13px">
+          <input type="checkbox" id="auto" style="width:auto"/> Auto-approuver les actions risquées
         </label>
-        <button onclick="createRun()" id="launch">Lancer</button>
+        <button onclick="createRun()" id="launch" style="width:100%">▸ Générer le test</button>
       </div>
       <div class="card">
         <h3>Runs</h3>
-        <div class="row" style="margin-bottom:8px">
-          <input id="search" placeholder="Rechercher un prompt..." style="flex:1" oninput="renderRuns()"/>
+        <div class="stat" id="stats"></div>
+        <div class="searchrow">
+          <input id="search" placeholder="Rechercher…" style="flex:1" oninput="renderRuns()"/>
           <select id="fstatus" onchange="renderRuns()">
             <option value="">Tous</option>
             <option>queued</option><option>running</option><option>passed</option>
@@ -102,17 +183,33 @@
       </div>
     </div>
     <div class="card" id="detail">
-      <div class="empty">Selectionne un run a gauche, ou lances-en un nouveau.</div>
+      <div class="empty"><div class="big">🧪</div>Sélectionne un run à gauche, ou génère un nouveau test.</div>
     </div>
   </div>
 </div>
 
 <div class="lightbox" id="lightbox" onclick="this.style.display='none'"><img id="lbimg"/></div>
-
 <script>
 const API = location.origin;
 let token = localStorage.getItem('autonoma_token') || '';
-let runs = [], currentId = null, ws = null, tab = 'timeline', liveEvents = [];
+let runs = [], currentId = null, ws = null, tab = 'timeline', liveEvents = [], mode = 'nl';
+
+const EXAMPLES = [
+  "Va sur https://the-internet.herokuapp.com/login, connecte-toi avec tomsmith / SuperSecretPassword! et vérifie 'You logged into a secure area'",
+  "Va sur https://the-internet.herokuapp.com, clique 'Form Authentication', connecte-toi avec tomsmith / SuperSecretPassword! et vérifie 'secure area'",
+  "Va sur https://playwright.dev et vérifie que le titre contient Playwright"
+];
+const TC_EXAMPLE = {
+  name: "UnifyQA — connexion espace sécurisé",
+  base_url: "https://the-internet.herokuapp.com",
+  steps: [
+    { action: "click",  target: "Form Authentication" },
+    { action: "fill",   target: "username", value: "tomsmith" },
+    { action: "fill",   target: "password", value: "SuperSecretPassword!" },
+    { action: "click",  target: "button[type=submit]" },
+    { action: "verify", value: "You logged into a secure area" }
+  ]
+};
 
 function h(s){return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function badge(s){return '<span class="badge b-'+s+'">'+s+'</span>';}
@@ -126,43 +223,67 @@ async function api(path, opts){
 async function auth(kind){
   const email=document.getElementById('lg-email').value, password=document.getElementById('lg-pass').value;
   const r = await fetch(API+'/auth/'+kind, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:password})});
-  if(!r.ok){ let dt='Echec'; try{ const j=await r.json(); dt = (typeof j.detail==='string')? j.detail : (Array.isArray(j.detail)? j.detail.map(function(e){return e.msg||JSON.stringify(e);}).join('; ') : (j.detail? JSON.stringify(j.detail):'Echec')); }catch(e){} document.getElementById('lg-err').textContent = dt; return; }
+  if(!r.ok){ let dt='Échec'; try{ const j=await r.json(); dt = (typeof j.detail==='string')? j.detail : (Array.isArray(j.detail)? j.detail.map(function(e){return e.msg||JSON.stringify(e);}).join('; ') : (j.detail? JSON.stringify(j.detail):'Échec')); }catch(e){} document.getElementById('lg-err').textContent = dt; return; }
   token = (await r.json()).access_token; localStorage.setItem('autonoma_token', token); showApp();
 }
 function logout(){ token=''; localStorage.removeItem('autonoma_token'); document.getElementById('app').style.display='none'; document.getElementById('login').style.display='block'; if(ws)ws.close(); }
 async function showApp(){
   document.getElementById('login').style.display='none';
   document.getElementById('app').style.display='block';
-  try{ const me=await (await api('/auth/me')).json(); document.getElementById('who').textContent=me.email+' - '+me.role; }catch(e){return;}
+  document.getElementById('examples').innerHTML = EXAMPLES.map(function(e,i){return '<span class="chip" onclick="useExample('+i+')">'+h(e.slice(0,42))+'…</span>';}).join('');
+  document.getElementById('tcjson').value = JSON.stringify(TC_EXAMPLE, null, 2);
+  try{ const me=await (await api('/auth/me')).json(); document.getElementById('who').textContent=me.email+' · '+me.role; document.getElementById('avatar').textContent=(me.email[0]||'?').toUpperCase(); }catch(e){return;}
   loadRuns(); setInterval(loadRuns, 3000);
 }
-async function loadRuns(){ try{ runs = await (await api('/runs')).json(); renderRuns(); }catch(e){} }
+function setMode(m){ mode=m;
+  document.getElementById('mode-nl').className = m==='nl'?'on':'';
+  document.getElementById('mode-tc').className = m==='tc'?'on':'';
+  document.getElementById('pane-nl').style.display = m==='nl'?'block':'none';
+  document.getElementById('pane-tc').style.display = m==='tc'?'block':'none';
+}
+function useExample(i){ document.getElementById('prompt').value = EXAMPLES[i]; }
+async function loadRuns(){ try{ runs = await (await api('/runs')).json(); renderStats(); renderRuns(); }catch(e){} }
+function renderStats(){
+  const c={passed:0,failed:0,running:0,total:runs.length};
+  runs.forEach(function(r){ if(r.status==='passed')c.passed++; else if(r.status==='failed'||r.status==='error')c.failed++; else if(r.status==='running'||r.status==='queued')c.running++; });
+  document.getElementById('stats').innerHTML =
+    '<div><b>'+c.total+'</b><small>Total</small></div>'+
+    '<div><b style="color:var(--ok)">'+c.passed+'</b><small>Réussis</small></div>'+
+    '<div><b style="color:var(--warn)">'+c.failed+'</b><small>Échecs</small></div>';
+}
 function renderRuns(){
   const q=(document.getElementById('search').value||'').toLowerCase();
   const fs=document.getElementById('fstatus').value;
   const el=document.getElementById('runs'); el.innerHTML='';
   runs.filter(function(r){return (!q||r.prompt.toLowerCase().includes(q))&&(!fs||r.status===fs);}).forEach(function(r){
-    const d=document.createElement('div'); d.className='runitem'+(r.id===currentId?' active':'');
+    const d=document.createElement('div'); d.className='runitem st-'+r.status+(r.id===currentId?' active':'');
     d.onclick=function(){openRun(r.id);};
-    d.innerHTML=badge(r.status)+' <span class="muted" style="font-size:11px">'+r.id.slice(0,8)+'</span><div class="p">'+h(r.prompt)+'</div>';
+    d.innerHTML='<div class="meta">'+badge(r.status)+'<code>'+r.id.slice(0,8)+'</code></div><div class="p">'+h(r.prompt)+'</div>';
     el.appendChild(d);
   });
-  if(!el.children.length) el.innerHTML='<div class="empty" style="padding:16px">Aucun run</div>';
+  if(!el.children.length) el.innerHTML='<div class="empty" style="padding:20px">Aucun run</div>';
 }
 async function createRun(){
-  const prompt=document.getElementById('prompt').value.trim(); if(!prompt) return;
-  document.getElementById('launch').disabled=true;
+  const btn=document.getElementById('launch'); btn.disabled=true;
   try{
-    const r=await (await api('/runs',{method:'POST',body:JSON.stringify({prompt:prompt,auto_approve:document.getElementById('auto').checked})})).json();
-    document.getElementById('prompt').value=''; await loadRuns(); openRun(r.id);
-  } finally { document.getElementById('launch').disabled=false; }
+    let r;
+    if(mode==='tc'){
+      let tc; try{ tc=JSON.parse(document.getElementById('tcjson').value); }catch(e){ alert('JSON invalide'); return; }
+      r=await (await api('/runs/testcases',{method:'POST',body:JSON.stringify(Object.assign({auto_approve:document.getElementById('auto').checked}, tc))})).json();
+    } else {
+      const prompt=document.getElementById('prompt').value.trim(); if(!prompt) return;
+      r=await (await api('/runs',{method:'POST',body:JSON.stringify({prompt:prompt,auto_approve:document.getElementById('auto').checked})})).json();
+      document.getElementById('prompt').value='';
+    }
+    await loadRuns(); openRun(r.id);
+  } finally { btn.disabled=false; }
 }
 function openRun(id){
   currentId=id; tab='timeline'; liveEvents=[]; renderRuns();
   if(ws) ws.close();
   const proto = API.startsWith('https')?'wss':'ws';
   ws = new WebSocket(proto+'://'+location.host+'/ws/runs/'+id+'?token='+encodeURIComponent(token));
-  ws.onmessage=function(m){ const ev=JSON.parse(m.data); liveEvents.push(ev); if(currentId===id){ renderLive(); if(ev.event==='status'||ev.event==='verdict'||ev.event==='verify') loadRun(id); } };
+  ws.onmessage=function(m){ const ev=JSON.parse(m.data); liveEvents.push(ev); if(currentId===id){ renderLive(); if(ev.event==='status'||ev.event==='verdict'||ev.event==='verify'||ev.event==='autofix') loadRun(id); } };
   loadRun(id);
 }
 async function loadRun(id){
@@ -172,58 +293,62 @@ async function loadRun(id){
   const steps=r.steps||[], finds=r.findings||[];
   let body='';
   if(tab==='timeline'){
-    body = steps.length? steps.map(function(s){ return '<div class="step"><div class="hd">'+badge(s.status)+' <b>'+h(s.action)+'</b> <span class="muted">'+h(s.detail)+'</span></div>'+(s.observation?'<div class="obs">'+h(s.observation)+'</div>':'')+(s.screenshot?'<img class="thumb" src="'+media('/steps/'+s.idx+'/image')+'" onclick="zoom(this.src)"/>':'')+'</div>'; }).join('') : '<div class="empty">Aucun step (encore).</div>';
+    body = steps.length? steps.map(function(s){ return '<div class="step"><div class="hd">'+badge(s.status)+'<span class="act">'+h(s.action)+'</span><span class="dt">'+h(s.detail)+'</span></div>'+(s.observation?'<div class="obs">'+h(s.observation)+'</div>':'')+(s.screenshot?'<img class="thumb" src="'+media('/steps/'+s.idx+'/image')+'" onclick="zoom(this.src)"/>':'')+'</div>'; }).join('') : '<div class="empty"><div class="big">⏳</div>Exécution en cours…</div>';
   } else if(tab==='findings'){
-    body = finds.length? finds.map(function(f){ return '<div class="finding f-'+f.severity+'"><b>'+h(f.severity)+'</b> - '+h(f.type)+' <span class="muted">(step '+f.step_idx+')</span><div>'+h(f.message)+'</div></div>'; }).join('') : '<div class="empty">Aucun finding.</div>';
+    body = finds.length? finds.map(function(f){ return '<div class="finding f-'+f.severity+'"><b>'+h(f.severity)+'</b> · '+h(f.type)+' <span class="muted">(step '+f.step_idx+')</span><div style="margin-top:4px">'+h(f.message)+'</div></div>'; }).join('') : '<div class="empty"><div class="big">✓</div>Aucun problème détecté.</div>';
   } else if(tab==='video'){
-    body = r.video_path? '<video controls preload="none" poster="'+media('/steps/0/image')+'" src="'+media('/video')+'" style="max-height:70vh;width:100%"></video><div class="muted" style="font-size:12px;margin-top:6px">Poster = capture du run. Clique play pour la vid�o de session (~3-4 s).</div>' : '<div class="empty">Pas de video pour ce run.</div>';
+    body = r.video_path? '<video controls preload="none" poster="'+media('/steps/0/image')+'" src="'+media('/video')+'" style="max-height:70vh;width:100%"></video><div class="mut2" style="font-size:12px;margin-top:8px">Rejoue la session navigateur enregistrée.</div>' : '<div class="empty"><div class="big">🎬</div>Pas de vidéo pour ce run.</div>';
   } else if(tab==='report'){
     window._report=reportMd(r);
-    body = '<pre class="obs" style="max-height:none">'+h(window._report)+'</pre><button class="sm" onclick="dlReport()">Telecharger .md</button>';
+    body = '<div style="margin-bottom:10px"><button class="sm" onclick="dlReport()">⬇ Télécharger le rapport (.md)</button></div><pre class="obs" style="max-height:none">'+h(window._report)+'</pre>';
   } else if(tab==='automation'){
-    var vs = r.verify_status||'';
-    var vlabel = vs==='running'?'Execution du test genere...':'Verifier (executer le test genere)';
-    var match = '';
-    if(vs==='passed'||vs==='failed'){ match = (vs===r.status) ? '<span style="color:#5fe39a">MATCH (agent='+r.status+', test genere='+vs+')</span>' : '<span style="color:#f0b46b">DIVERGENT (agent='+r.status+', test='+vs+')</span>'; }
-    var vpanel = '<div style="margin-bottom:12px;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--panel2)">'
-      + '<button class="sm" onclick="verifyRun(\''+id+'\')" '+(vs==='running'?'disabled':'')+'>'+vlabel+'</button> '
-      + (vs? badge(vs)+' '+match : '<span class="muted">Execute le .spec.ts genere et compare son verdict a celui de l agent.</span>')
-      + (r.verify_detail? '<pre class="obs" style="max-height:220px;margin-top:8px">'+h(r.verify_detail)+'</pre>' : '')
-      + '</div>';
-    body = vpanel + '<div id="autobox" class="muted">Chargement du framework Playwright...</div>';
+    body = '<div id="autobox"><div class="empty"><div class="big">⚙️</div>Chargement…</div></div>';
   }
-  const actions = (!r.approved? '<button class="sm" onclick="approve(\''+id+'\')">Approuver et relancer</button>' : '') + '<button class="ghost sm" onclick="loadRun(\''+id+'\')">Rafraichir</button>';
-  const liveBlock = liveEvents.length? '<div style="margin-top:12px"><div class="muted" style="font-size:11px;margin-bottom:4px">LIVE</div><div class="live" id="live"></div></div>' : '';
-  const tabsHtml = ['timeline','findings','video','report','automation'].map(function(t){ return '<div class="tab '+(tab===t?'active':'')+'" onclick="setTab(\''+t+'\')">'+t+'</div>'; }).join('');
+  const actions = (!r.approved? '<button class="sm" onclick="approve(\''+id+'\')">Approuver et relancer</button>' : '') + '<button class="ghost sm" onclick="loadRun(\''+id+'\')">↻ Rafraîchir</button>';
+  const liveBlock = liveEvents.length? '<div style="margin-top:14px"><div class="mut2" style="font-size:11px;letter-spacing:.4px;margin-bottom:5px">▪ FLUX LIVE</div><div class="live" id="live"></div></div>' : '';
+  const tabLabels={timeline:'Timeline',findings:'Anomalies',video:'Vidéo',report:'Rapport',automation:'Test généré'};
+  const tabsHtml = ['timeline','findings','video','report','automation'].map(function(t){ return '<div class="tab '+(tab===t?'active':'')+'" onclick="setTab(\''+t+'\')">'+tabLabels[t]+'</div>'; }).join('');
   document.getElementById('detail').innerHTML =
-    '<div class="row" style="align-items:center;gap:10px">'+badge(r.status)+'<div style="flex:1"><b>'+h(r.prompt)+'</b></div></div>'+
-    (r.verdict?'<div class="muted" style="margin-top:6px">Verdict : '+h(r.verdict)+'</div>':'')+
-    '<div class="kpi"><div class="muted">steps<b>'+steps.length+'</b></div><div class="muted">findings<b>'+finds.length+'</b></div><div class="muted">approuve<b>'+(r.approved?'oui':'non')+'</b></div></div>'+
+    '<div class="dhead">'+badge(r.status)+'<div class="title">'+h(r.prompt)+'</div></div>'+
+    (r.verdict?'<div class="verdict">'+h(r.verdict)+'</div>':'')+
+    '<div class="kpi"><div><b>'+steps.length+'</b><small>Étapes</small></div><div><b>'+finds.length+'</b><small>Anomalies</small></div><div><b>'+(r.approved?'Oui':'Non')+'</b><small>Approuvé</small></div></div>'+
     '<div class="hd-actions">'+actions+'</div>'+liveBlock+
     '<div class="tabs">'+tabsHtml+'</div><div id="tabbody">'+body+'</div>';
   renderLive();
-  if(tab==='automation') loadAutomation(id);
+  if(tab==='automation') loadAutomation(id, r);
 }
-async function loadAutomation(id){
+async function loadAutomation(id, r){
   const box=document.getElementById('autobox'); if(!box) return;
+  const vs = r.verify_status||'';
+  let match='';
+  if(vs==='passed'||vs==='failed'){ match = (vs===r.status) ? '<span class="match-ok">✓ MATCH — le test généré reproduit le run (agent='+r.status+', test='+vs+')</span>' : '<span class="match-div">⚠ DIVERGENT (agent='+r.status+', test='+vs+')</span>'; }
+  const vlabel = vs==='running'?'⏳ Exécution du test généré…':'▸ Exécuter & vérifier le test généré';
+  const matchbar = '<div class="matchbar"><button class="sm" onclick="verifyRun(\''+id+'\')" '+(vs==='running'?'disabled':'')+'>'+vlabel+'</button>'+(vs?badge(vs)+' '+match:'<span class="muted">Lance le test Playwright généré et compare son verdict à celui de l\'agent.</span>')+'</div>';
   try{
     const data = await (await api('/runs/'+id+'/automation?token='+encodeURIComponent(token))).json();
-    if(!data.files || !data.files.length){ box.innerHTML='<div class="empty">Aucun framework genere pour ce run.</div>'; return; }
+    if(!data.files || !data.files.length){ box.innerHTML=matchbar+'<div class="empty">Aucun test généré pour ce run.</div>'; return; }
     const zipUrl = API+'/runs/'+id+'/automation.zip?token='+encodeURIComponent(token);
-    let html = '<div style="margin-bottom:10px"><a href="'+zipUrl+'"><button class="sm">Telecharger le projet Playwright (.zip)</button></a> <span class="muted">'+data.files.length+' fichiers</span></div>';
-    data.files.forEach(function(f){ html += '<div class="muted" style="font-size:12px;margin:10px 0 4px">'+h(f.path)+'</div><pre class="obs" style="max-height:320px">'+h(f.content)+'</pre>'; });
+    let html = matchbar + '<div style="margin-bottom:6px"><a href="'+zipUrl+'"><button class="sm">⬇ Télécharger le projet Playwright (.zip)</button></a> <span class="mut2" style="font-size:12px">'+data.files.length+' fichiers · npm install && npx playwright test</span></div>';
+    const order={'.spec.ts':1,'.feature':2}; 
+    data.files.sort(function(a,b){return (order[dotext(a.path)]||9)-(order[dotext(b.path)]||9);});
+    data.files.forEach(function(f){
+      const ext=dotext(f.path); let pill='',cls='pill-cfg';
+      if(ext==='.spec.ts'){pill='Playwright';cls='pill-pw';} else if(ext==='.feature'){pill='Gherkin / BDD';cls='pill-bdd';}
+      html += '<div class="filehdr"><span class="fn">'+h(f.path)+'</span>'+(pill?'<span class="pill '+cls+'">'+pill+'</span>':'')+'</div><pre class="obs" style="max-height:340px">'+h(f.content)+'</pre>';
+    });
     box.innerHTML = html;
-  }catch(e){ box.innerHTML='<div class="empty">Erreur de chargement.</div>'; }
+  }catch(e){ box.innerHTML=matchbar+'<div class="empty">Erreur de chargement.</div>'; }
 }
+function dotext(p){ const i=p.indexOf('.'); return i<0?'':p.slice(i); }
 async function verifyRun(id){ try{ await api('/runs/'+id+'/verify',{method:'POST'}); }catch(e){} loadRun(id); }
 function setTab(t){ tab=t; loadRun(currentId); }
 function renderLive(){ const el=document.getElementById('live'); if(!el)return; el.innerHTML=liveEvents.map(function(e){return '<div class="ev">'+h(JSON.stringify(e))+'</div>';}).join(''); el.scrollTop=el.scrollHeight; }
 async function approve(id){ await api('/runs/'+id+'/approve',{method:'POST'}); liveEvents=[]; loadRun(id); }
 function zoom(src){ document.getElementById('lbimg').src=src; document.getElementById('lightbox').style.display='flex'; }
 function reportMd(r){
-  let m='# Rapport de run\n\nPrompt: '+r.prompt+'\nStatut: '+r.status+'\nVerdict: '+(r.verdict||'-')+'\nApprouve: '+r.approved+'\n\n## Steps\n';
-  (r.steps||[]).forEach(function(s){ m+='\n'+s.idx+'. ['+s.status+'] '+s.action+' - '+s.detail+'\n   '+((s.observation||'').split('\n')[0])+'\n'; });
-  m+='\n## Findings\n'; (r.findings||[]).forEach(function(f){ m+='- ('+f.severity+') '+f.type+' @step'+f.step_idx+': '+f.message+'\n'; });
+  let m='# Rapport de test\n\n'+r.prompt+'\n\nStatut: '+r.status+'\nVerdict: '+(r.verdict||'-')+'\n\n## Etapes\n';
+  (r.steps||[]).forEach(function(s){ m+='\n'+(s.idx+1)+'. ['+s.status+'] '+s.action+' - '+s.detail+'\n'; });
+  m+='\n## Anomalies\n'; (r.findings||[]).forEach(function(f){ m+='- ('+f.severity+') '+f.type+' @etape '+f.step_idx+': '+f.message+'\n'; });
   return m;
 }
 function dlReport(){ const b=new Blob([window._report||''],{type:'text/markdown'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='autonoma-report.md'; a.click(); }
