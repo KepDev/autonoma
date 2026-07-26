@@ -1,0 +1,94 @@
+# Autonoma — PRODUCTION deployment.
+#   Differences vs docker-compose.yml (dev): images are BUILT (no source
+#   bind-mounts, no --reload), Postgres/Redis are internal-only, Alembic runs
+#   on API start, artifacts live in a named volume, everything restarts, and a
+#   Caddy reverse proxy terminates HTTPS automatically for AUTONOMA_DOMAIN.
+#
+#   Usage:
+#     cp infra/.env.prod.example .env            # then fill EVERY value
+#     docker compose -f infra/docker-compose.prod.yml up -d --build
+#   With a self-hosted LLM in-cluster (needs ~3-4GB RAM), add the profile:
+#     docker compose -f infra/docker-compose.prod.yml --profile ollama up -d --build
+#     docker compose -f infra/docker-compose.prod.yml exec ollama ollama pull ${OLLAMA_MODEL:-qwen3:1.7b}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # no host port: reachable only on the internal network
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # no host port
+
+  api:
+    build: ../services/api
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      - ARTIFACTS_DIR=/artifacts
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    # run migrations, then serve (no --reload in prod)
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    volumes:
+      - "artifacts:/artifacts"     # shared evidence store (read)
+    expose: ["8000"]               # internal only; Caddy publishes it
+
+  agent:
+    build: ../services/agent
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ARTIFACTS_DIR=/artifacts
+    depends_on:
+      redis: { condition: service_started }
+      api: { condition: service_started }
+    command: python -m agent.worker
+    volumes:
+      - "artifacts:/artifacts"     # shared evidence store (write)
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_started }
+    ports: ["80:80", "443:443"]
+    environment:
+      - AUTONOMA_DOMAIN=${AUTONOMA_DOMAIN}
+    volumes:
+      - "./Caddyfile:/etc/caddy/Caddyfile:ro"
+      - "caddy_data:/data"
+      - "caddy_config:/config"
+
+  # Optional in-cluster LLM. Enable with `--profile ollama` and set
+  # OLLAMA_BASE_URL=http://ollama:11434 in .env. Otherwise point OLLAMA_BASE_URL
+  # at your existing (e.g. Cloudflare-tunneled) Ollama and omit this service.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+    # after up: docker compose ... exec ollama ollama pull qwen3:1.7b
+
+volumes:
+  pgdata:
+  artifacts:
+  caddy_data:
+  caddy_config:
+  ollama:
