@@ -36,7 +36,7 @@ def _ref_for(local_path):
     return rel
 
 
-async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=None) -> bool:
+async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=None, should_cancel=None) -> bool:
     """Run the agent (NL prompt or a structured test case), persist everything."""
     await db.clear_artifacts(conn, run_id)
     artifacts_dir = os.path.join(ARTIFACTS_ROOT, run_id)
@@ -52,7 +52,7 @@ async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=Non
         except Exception as exc:  # noqa: BLE001
             print(f"[worker] bad spec_steps for {run_id}: {exc}")
     result = await loop.run(goal, artifacts_dir=artifacts_dir, on_step=publish,
-                            approved=approved, preset_steps=preset)
+                            approved=approved, preset_steps=preset, should_cancel=should_cancel)
     for s in result.steps:
         await db.add_step(conn, run_id, s.idx, s.action, s.detail,
                           s.observation, s.status, _ref_for(s.screenshot))
@@ -60,6 +60,9 @@ async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=Non
         await db.add_finding(conn, run_id, f.severity, f.type, f.message,
                              f.step_idx, _ref_for(f.screenshot))
     await db.set_video(conn, run_id, _ref_for(result.video))
+    if getattr(result, "cancelled", False):
+        await db.set_status(conn, run_id, "cancelled", result.verdict)
+        return False
     try:
         codegen.write_project(
             os.path.join(artifacts_dir, "playwright"), goal,
@@ -103,10 +106,28 @@ async def handle(redis, run_id):
         run = await db.get_run(conn, run_id)
         if run is None:
             return
+
+        _cancel_key = "autonoma:cancel:" + run_id
+
+        async def should_cancel():
+            try:
+                return bool(await redis.exists(_cancel_key))
+            except Exception:  # noqa: BLE001
+                return False
+
+        # Cancelled before we even started -> skip.
+        if await should_cancel():
+            await db.set_status(conn, run_id, "cancelled", "Cancelled by user")
+            await publish({"event": "status", "status": "cancelled", "verdict": "Cancelled by user"})
+            print(f"[worker] run {run_id} cancelled before start")
+            return
+
         await db.set_status(conn, run_id, "running")
         await publish({"event": "status", "status": "running"})
-        passed = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
-        await publish({"event": "status", "status": "passed" if passed else "failed"})
+        passed = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"), should_cancel)
+        final = await db.get_run(conn, run_id)
+        final_status = final["status"] if final else ("passed" if passed else "failed")
+        await publish({"event": "status", "status": final_status})
         print(f"[worker] run {run_id} -> {'passed' if passed else 'failed'}")
     except Exception as exc:  # noqa: BLE001
         msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__

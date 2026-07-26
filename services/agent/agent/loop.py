@@ -121,6 +121,7 @@ class RunResult:
     steps: list[StepResult] = field(default_factory=list)
     video: str | None = None
     findings: list[Finding] = field(default_factory=list)
+    cancelled: bool = False
 
 
 class AgentLoop:
@@ -300,7 +301,7 @@ class AgentLoop:
 
     async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None,
                   approved: bool = False, max_steps: int = 12,
-                  preset_steps: list[dict] | None = None) -> RunResult:
+                  preset_steps: list[dict] | None = None, should_cancel=None) -> RunResult:
         """Hybrid plan-then-repair.
 
         A single fast upfront plan (2 LLM calls) drives the run — practical even
@@ -316,6 +317,16 @@ class AgentLoop:
         await browser.start(headless=True, video_dir=artifacts_dir)
         results: list[StepResult] = []
         history: list[dict] = []
+        cancelled = False
+
+        async def _cancelled() -> bool:
+            if should_cancel is None:
+                return False
+            try:
+                return bool(await should_cancel())
+            except Exception:  # noqa: BLE001
+                return False
+
         try:
             # Intent-first: navigate, read the REAL form, and generate clean,
             # correctly-ordered steps with stable selectors. This is deterministic
@@ -354,6 +365,9 @@ class AgentLoop:
             i = 0
             while i < len(steps):
                 if len(results) >= max_steps:
+                    break
+                if await _cancelled():
+                    cancelled = True
                     break
                 step = steps[i]; i += 1
                 action, detail = step.get("action", "read"), step.get("detail", "")
@@ -403,6 +417,9 @@ class AgentLoop:
             deadline = time.monotonic() + 60  # cap recovery wall-clock
             while (budget > 0 and len(results) < max_steps
                    and time.monotonic() < deadline and not await _goal_met()):
+                if await _cancelled():
+                    cancelled = True
+                    break
                 budget -= 1
                 try:
                     obs = await browser.read()
@@ -423,6 +440,13 @@ class AgentLoop:
                     browser, shots_dir, on_step, approved))
         finally:
             await browser.stop()
+        if cancelled:
+            verdict = "Cancelled by user"
+            if on_step is not None:
+                await on_step({"event": "verdict", "passed": False, "verdict": verdict})
+            return RunResult(passed=False, verdict=verdict, steps=results,
+                             video=browser.video_path, findings=self._findings(results),
+                             cancelled=True)
         passed, verdict = await self.validate(goal, results)
         if on_step is not None:
             await on_step({"event": "verdict", "passed": passed, "verdict": verdict})
