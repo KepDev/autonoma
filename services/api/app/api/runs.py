@@ -58,7 +58,7 @@ async def _owned_run(run_id: str, db: AsyncSession, user: User) -> Run:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
     if run.user_id == user.id:
         return run
-    # An admin may see runs of users in their OWN org — never across orgs.
+    # An admin may see runs of users in their OWN org - never across orgs.
     if user.role == "admin" and run.user_id is not None:
         owner = await db.get(User, run.user_id)
         if owner is not None and owner.org_id == user.org_id and user.org_id is not None:
@@ -116,6 +116,30 @@ async def approve_run(run_id: str, db: AsyncSession = Depends(get_db),
     run.status = "queued"
     await db.commit()
     await _enqueue(run.id)
+    return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+
+
+CANCEL_KEY = "autonoma:cancel:{}"
+_TERMINAL = {"passed", "failed", "error", "cancelled"}
+
+
+@router.post("/{run_id}/cancel", response_model=RunOut)
+async def cancel_run(run_id: str, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(get_current_user)) -> RunOut:
+    """Request cancellation of a queued or running run.
+
+    Sets a short-lived Redis flag the worker/agent loop checks between steps
+    and aborts cooperatively. A run not started yet is cancelled at once."""
+    run = await _owned_run(run_id, db, user)
+    if run.status in _TERMINAL:
+        return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
+    redis = aioredis.from_url(settings.redis_url)
+    await redis.set(CANCEL_KEY.format(run_id), "1", ex=600)
+    await redis.aclose()
+    if run.status == "queued":
+        run.status = "cancelled"
+        run.verdict = "Cancelled by user"
+        await db.commit()
     return RunOut(id=run.id, prompt=run.prompt, status=run.status, verdict=run.verdict)
 
 
