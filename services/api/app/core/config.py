@@ -15,5 +15,9 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3:1.7b"
     artifacts_dir: str = "artifacts"
 
+    # Set ALLOW_REGISTRATION=false in prod to close open sign-ups on
+    # /auth/register (the service account already exists). Login stays open.
+    allow_registration: bool = True
+
 
 settings = Settings()
