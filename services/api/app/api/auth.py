@@ -4,6 +4,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
@@ -39,6 +40,8 @@ class MeOut(BaseModel):
 
 @router.post("/register", response_model=TokenOut)
 async def register(body: RegisterBody, db: AsyncSession = Depends(get_db)) -> TokenOut:
+    if not settings.allow_registration:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is disabled")
     existing = (await db.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
