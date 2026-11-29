@@ -308,7 +308,7 @@ class AgentLoop:
         idx = results[-1].idx if results else 0
         out: list[Finding] = []
         for issue in getattr(browser, "issues", []):
-            sev = severity.get(issue["type"], "low")
+            sev = issue.get("severity") or severity.get(issue["type"], "low")
             if issue["type"] == "http_error" and issue["message"][:1] == "5":
                 sev = "high"
             out.append(Finding(sev, issue["type"], issue["message"], idx))
@@ -504,6 +504,12 @@ class AgentLoop:
                 results.append(await self._run_action(
                     len(results), "assert", "body contains " + goal_exp,
                     browser, shots_dir, on_step, approved))
+            audit = getattr(browser, "audit_a11y", None)
+            if config.a11y_check and audit is not None and not cancelled:
+                try:
+                    await audit()
+                except Exception:  # noqa: BLE001  an audit must never fail the run
+                    pass
         finally:
             await browser.stop()
         if cancelled:

@@ -17,6 +17,7 @@ class Config:
     llm_max_tokens = int(os.getenv("LLM_MAX_TOKENS", "1024"))
     llm_retries = int(os.getenv("LLM_RETRIES", "3"))
     run_timeout_s = int(os.getenv("RUN_TIMEOUT_SECONDS", "600"))
+    a11y_check = os.getenv("A11Y_CHECK", "true").lower() != "false"
     public_url = os.getenv("PUBLIC_URL", "").rstrip("/")
     webhook_url = os.getenv("WEBHOOK_URL", "")
     webhook_secret = os.getenv("WEBHOOK_SECRET", "")

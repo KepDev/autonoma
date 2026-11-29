@@ -25,7 +25,7 @@ puis ignoré : le run continue en mode déterministe.
 - [x] **Phase 1 — Scaffolding du repo** (ce commit) → `docs/03-phase1-scaffold.md`
 - [x] Phase 2 — grounding, evidence (video/screenshots, local or S3/R2 via `S3_*`), auth + rate limiting, live WebSocket, dashboard, reports
 - [x] Phase 3 — production hardening, passive bug detection, navigation guard, OpenAI/Gemini providers, run budgets, CI CLI/Action, webhook + GitHub Issues/Jira, LLM-optional mode
-- [ ] Next — accessibility (axe) + visual diff, finer RBAC, vision fallback for non-DOM apps
+- [ ] Next — visual diff, finer RBAC, vision fallback for non-DOM apps
 
 ## Structure
 ```
@@ -78,13 +78,15 @@ cd services/api && pytest tests -q
 ## Stack
 Next.js · FastAPI (Python) · PostgreSQL · Redis · **Playwright** (Computer Use) · Docker.
 AI layer **optionnelle** et multi-provider : none / auto / Ollama / Claude / OpenAI (and compatible) / Gemini, with retry + backoff.
-Every run also reports passive findings: JS exceptions, console errors, failed requests, HTTP 4xx/5xx.
+Every run also reports passive findings: JS exceptions, console errors, failed requests, HTTP 4xx/5xx,
+and WCAG accessibility violations (axe-core, offline; medium/low severity so they don't fail CI by default).
 Navigation is guarded (http/https only, cloud-metadata blocked, optional `ALLOWED_DOMAINS`).
 When a run finishes, Autonoma can POST a signed webhook (Slack/Teams/any) and open GitHub issues (or Jira bugs)
 for serious findings — see the Integrations block in `.env.example`.
 
 ## Licence
-Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Contributions welcome.
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Contributions welcome:
+[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## Méthode
 Construction **étape par étape** : chaque étape est expliquée, livrée, testable, puis

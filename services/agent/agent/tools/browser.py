@@ -59,10 +59,34 @@ class BrowserTool:
                 return
         await route.continue_()
 
-    def _record(self, kind: str, message: str) -> None:
+    def _record(self, kind: str, message: str, severity: str | None = None) -> None:
         key = (kind, message[:200])
         if not any((i["type"], i["message"][:200]) == key for i in self.issues) and len(self.issues) < 50:
-            self.issues.append({"type": kind, "message": message[:300]})
+            issue = {"type": kind, "message": message[:300]}
+            if severity:
+                issue["severity"] = severity
+            self.issues.append(issue)
+
+    # axe impact -> finding severity. Accessibility never reaches "high" so it
+    # doesn't fail CI builds by default (--fail-on high); raise it with --fail-on medium.
+    _A11Y_SEVERITY = {"critical": "medium", "serious": "medium", "moderate": "low", "minor": "low"}
+
+    async def audit_a11y(self) -> int:
+        """Run axe-core on the current page (offline, no LLM). Returns violation count."""
+        assert self.page
+        if not self.page.url.startswith(("http://", "https://")):
+            return 0
+        from axe_playwright_python.async_playwright import Axe
+        try:
+            results = await Axe().run(self.page)
+        except Exception:  # noqa: BLE001  an audit failure must never fail the run
+            return 0
+        for v in results.response.get("violations", []):
+            n = len(v.get("nodes", []))
+            self._record("accessibility",
+                         f"{v['id']}: {v['help']} ({n} element{'s' if n != 1 else ''}) {v.get('helpUrl', '')}",
+                         self._A11Y_SEVERITY.get(v.get("impact") or "", "low"))
+        return len(results.response.get("violations", []))
 
     def _on_console(self, msg) -> None:
         if msg.type == "error":

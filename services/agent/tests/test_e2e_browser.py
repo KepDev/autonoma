@@ -67,4 +67,7 @@ def test_login_flow_reports_pass_and_passive_findings(app_url, tmp_path):
     assert result.passed, result.verdict
     types = {f.type for f in result.findings}
     assert "console_error" in types and "http_error" in types
+    a11y = [f for f in result.findings if f.type == "accessibility"]
+    assert any(f.message.startswith("html-has-lang") for f in a11y), [f.message for f in a11y]
+    assert all(f.severity in ("medium", "low") for f in a11y)
     assert any(s.action == "assert" and s.status == "ok" for s in result.steps)
