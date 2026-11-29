@@ -107,12 +107,41 @@ async def create_jira_issues(run_id: str, prompt: str, findings: list, transport
     return keys
 
 
+def github_enabled() -> bool:
+    return bool(config.github_token and "/" in config.github_repo)
+
+
+async def create_github_issues(run_id: str, prompt: str, findings: list, transport=None) -> list[str]:
+    """Open one GitHub issue per serious finding (free, no Jira/Azure needed)."""
+    if not github_enabled():
+        return []
+    floor = SEVERITY.get(config.github_min_severity, 3)
+    picked = sorted((f for f in findings if SEVERITY.get(f.severity, 0) >= floor),
+                    key=lambda f: -SEVERITY.get(f.severity, 0))[: config.github_max_issues_per_run]
+    urls: list[str] = []
+    for f in picked:
+        body = json.dumps({
+            "title": f"[Autonoma] {f.type}: {f.message}"[:250].replace("\n", " "),
+            "body": (f"Found by Autonoma during: {prompt}\n\n**Severity:** {f.severity}\n"
+                     f"**Step:** {f.step_idx + 1}\n\n```\n{f.message}\n```\n\nRun: {run_link(run_id)}"),
+            "labels": ["autonoma", "bug"],
+        }).encode()
+        r = await _post(f"https://api.github.com/repos/{config.github_repo}/issues", content=body,
+                        headers={"Content-Type": "application/json",
+                                 "Accept": "application/vnd.github+json",
+                                 "Authorization": f"Bearer {config.github_token}",
+                                 "X-GitHub-Api-Version": "2022-11-28"},
+                        transport=transport, base_delay=0 if transport else 1.0)
+        urls.append(r.json().get("html_url", ""))
+    return urls
+
+
 async def dispatch(run_id: str, prompt: str, status: str, verdict: str, findings: list) -> None:
     """Fire all configured integrations; swallow and log every failure."""
     for name, coro in (
         ("webhook", send_webhook(build_payload(run_id, prompt, status, verdict, findings))),
-        ("jira", create_jira_issues(run_id, prompt, findings) if status != "passed" or findings
-         else asyncio.sleep(0)),
+        ("jira", create_jira_issues(run_id, prompt, findings)),
+        ("github", create_github_issues(run_id, prompt, findings)),
     ):
         try:
             await coro

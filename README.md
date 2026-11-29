@@ -4,17 +4,28 @@
 > environnement informatique, agit (clic / clavier / navigateur / fichiers), vérifie le
 > résultat et produit un **rapport + preuves**.
 
-**Positionnement** : *Autonomous AI QA Engineer* — exécute des parcours et du testing
-exploratoire sur des applications web, trouve les bugs, génère des preuves (vidéo,
-captures, logs), avec intégration UnifyQA / Jira / Azure DevOps / CI.
+**Positionnement** : *Autonomous QA Engineer*, **100 % open source (Apache-2.0)** — exécute des
+parcours et du testing exploratoire sur des applications web, trouve les bugs, génère des preuves
+(vidéo, captures, logs), avec CI, webhooks, GitHub Issues (et Jira en option).
+
+## Fonctionne avec ou sans LLM
+| Mode | Ce que ça donne | Coût |
+|---|---|---|
+| **Sans LLM** (`LLM_PROVIDER=none`) | Objectifs déterministes : URL + champs à saisir + vérifications explicites (« vérifie que la page contient X »), cas de test structurés, détection passive de bugs (erreurs JS/console/réseau/HTTP) | 0 — aucun compte, aucune clé |
+| **Auto** (`auto`, défaut) | Utilise Ollama local s'il tourne, sinon bascule sans LLM | 0 |
+| **LLM local** (`ollama`) | Objectifs en langage libre, auto-réparation de sélecteurs | 0 (votre machine) |
+| **LLM cloud** (`claude`/`openai`/`gemini`) | Idem, modèles plus puissants | à l'usage |
+
+Aucune dépendance à Azure ni à un service payant. Un LLM injoignable est détecté une seule fois
+puis ignoré : le run continue en mode déterministe.
 
 ## État
 - [x] Étape 1 — Analyse marché & positionnement → `docs/01-market-and-positioning.md`
 - [x] Étape 1 — Architecture initiale → `docs/02-initial-architecture.md`
 - [x] **Phase 1 — Scaffolding du repo** (ce commit) → `docs/03-phase1-scaffold.md`
 - [x] Phase 2 — grounding, evidence (video/screenshots, local or S3/R2 via `S3_*`), auth + rate limiting, live WebSocket, dashboard, reports
-- [x] Phase 3 — production hardening, passive bug detection, navigation guard, OpenAI/Gemini providers, run budgets, CI CLI/Action, webhook + Jira
-- [ ] Next — Azure DevOps, accessibility (axe) + visual diff, finer RBAC, vision fallback for non-DOM apps
+- [x] Phase 3 — production hardening, passive bug detection, navigation guard, OpenAI/Gemini providers, run budgets, CI CLI/Action, webhook + GitHub Issues/Jira, LLM-optional mode
+- [ ] Next — accessibility (axe) + visual diff, finer RBAC, vision fallback for non-DOM apps
 
 ## Structure
 ```
@@ -58,7 +69,7 @@ Postgres/Redis are not exposed on the host. Put a TLS reverse proxy (Caddy/nginx
 `TRUST_PROXY_HEADERS=true`.
 
 ## Tests & CI
-17 tests (9 agent unit + 8 API integration). CI GitHub Actions (`.github/workflows/ci.yml`) sur push/PR — pour un repo PRIVE, active la facturation Actions (gratuit jusqu'a 2000 min/mois). Alternative 100% gratuite et locale : `make hooks` installe un hook pre-push qui lance les tests avant chaque push (aucune minute GitHub).
+Agent, API and CLI suites (`pytest`), including a real-Chromium end-to-end run with no LLM. CI GitHub Actions (`.github/workflows/ci.yml`) sur push/PR — pour un repo PRIVE, active la facturation Actions (gratuit jusqu'a 2000 min/mois). Alternative 100% gratuite et locale : `make hooks` installe un hook pre-push qui lance les tests avant chaque push (aucune minute GitHub).
 ```bash
 cd services/agent && pytest tests -q
 cd services/api && pytest tests -q
@@ -66,11 +77,14 @@ cd services/api && pytest tests -q
 
 ## Stack
 Next.js · FastAPI (Python) · PostgreSQL · Redis · **Playwright** (Computer Use) · Docker.
-AI layer multi-provider : Ollama (défaut) / Claude / OpenAI (and compatible) / Gemini, with retry + backoff.
+AI layer **optionnelle** et multi-provider : none / auto / Ollama / Claude / OpenAI (and compatible) / Gemini, with retry + backoff.
 Every run also reports passive findings: JS exceptions, console errors, failed requests, HTTP 4xx/5xx.
 Navigation is guarded (http/https only, cloud-metadata blocked, optional `ALLOWED_DOMAINS`).
-When a run finishes, Autonoma can POST a signed webhook (Slack/Teams/any) and open Jira bugs for
-serious findings — see the Integrations block in `.env.example`.
+When a run finishes, Autonoma can POST a signed webhook (Slack/Teams/any) and open GitHub issues (or Jira bugs)
+for serious findings — see the Integrations block in `.env.example`.
+
+## Licence
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Contributions welcome.
 
 ## Méthode
 Construction **étape par étape** : chaque étape est expliquée, livrée, testable, puis

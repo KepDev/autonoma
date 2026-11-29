@@ -60,6 +60,29 @@ def test_jira_selection_and_creation(monkeypatch):
     assert "autonoma" in created[0]["fields"]["labels"]
 
 
+def test_github_issues(monkeypatch):
+    monkeypatch.setattr(config, "github_token", "ghp_x")
+    monkeypatch.setattr(config, "github_repo", "me/app")
+    monkeypatch.setattr(config, "github_min_severity", "high")
+    monkeypatch.setattr(config, "github_max_issues_per_run", 1)
+    sent = []
+
+    def handler(req):
+        sent.append(req)
+        return httpx.Response(201, json={"html_url": "https://github.com/me/app/issues/1"})
+
+    urls = asyncio.run(ig.create_github_issues("r1", "goal", [F("low"), F("high", msg="a"), F("high", msg="b")],
+                                               transport=httpx.MockTransport(handler)))
+    assert urls == ["https://github.com/me/app/issues/1"] and len(sent) == 1
+    assert str(sent[0].url) == "https://api.github.com/repos/me/app/issues"
+    assert sent[0].headers["authorization"] == "Bearer ghp_x"
+
+
+def test_github_disabled_without_config(monkeypatch):
+    monkeypatch.setattr(config, "github_token", "")
+    assert asyncio.run(ig.create_github_issues("r", "g", [F("high")])) == []
+
+
 def test_jira_disabled_without_config(monkeypatch):
     monkeypatch.setattr(config, "jira_base_url", "")
     assert asyncio.run(ig.create_jira_issues("r", "g", [F("high")])) == []

@@ -9,8 +9,10 @@ import re
 import time
 from dataclasses import dataclass, field
 
+import httpx
+
 from agent.config import config
-from agent.providers.base import LLMProvider
+from agent.providers.base import LLMProvider, LLMUnavailable, NullProvider
 from agent.risk import is_risky
 from agent.codegen import _quote_attrs, _expected_from_assert
 from agent.tools.browser import BrowserTool
@@ -133,17 +135,27 @@ class BudgetExceeded(Exception):
 
 
 class _BudgetedProvider:
-    """Counts LLM calls and refuses further ones past the per-run cap."""
+    """Counts LLM calls, enforces the per-run cap, and trips a circuit breaker when
+    the LLM is missing/unreachable so the run falls back to deterministic logic
+    instantly instead of waiting on timeouts."""
 
-    def __init__(self, inner: LLMProvider, max_calls: int) -> None:
-        self._inner, self._max, self.calls = inner, max_calls, 0
-        self.name = getattr(inner, "name", "llm")
+    def __init__(self, inner: LLMProvider | None, max_calls: int) -> None:
+        self._inner = inner if inner is not None else NullProvider()
+        self._max, self.calls, self.unavailable = max_calls, 0, False
+        self.name = getattr(self._inner, "name", "llm")
+        self.unavailable = isinstance(self._inner, NullProvider)
 
     async def complete(self, system: str, user: str, json_mode: bool = False) -> str:
+        if self.unavailable:
+            raise LLMUnavailable("LLM unavailable")
         if self._max > 0 and self.calls >= self._max:
             raise BudgetExceeded(f"LLM call budget of {self._max} reached")
         self.calls += 1
-        return await self._inner.complete(system, user, json_mode=json_mode)
+        try:
+            return await self._inner.complete(system, user, json_mode=json_mode)
+        except (httpx.ConnectError, httpx.ConnectTimeout, LLMUnavailable) as exc:
+            self.unavailable = True
+            raise LLMUnavailable(str(exc) or "LLM unreachable") from exc
 
 
 class AgentLoop:
@@ -327,8 +339,10 @@ class AgentLoop:
             if errors and all(e.idx > last.idx for e in errors):
                 return False, "A step errored after the assertion: " + errors[0].observation[:150]
             return True, "Goal assertion passed."
+        if self.provider.unavailable:
+            return False, ("No assertion to verify and no LLM available. Add an explicit check "
+                           "to the goal (e.g. 'verify the page contains <text>') or enable an LLM.")
         obs = "\n".join(f"[{r.action}] {r.observation[:400]}" for r in results)
-        prompt = f"GOAL: {goal}\n\nOBSERVATIONS:\n{obs}"
         for _ in range(2):
             try:
                 raw = await self.provider.complete(VALIDATOR_SYSTEM, prompt, json_mode=True)

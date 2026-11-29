@@ -4,7 +4,7 @@ import os
 class Config:
     database_url = os.getenv("DATABASE_URL", "postgresql://autonoma:autonoma@localhost:5432/autonoma")
     redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    llm_provider = os.getenv("LLM_PROVIDER", "ollama")
+    llm_provider = os.getenv("LLM_PROVIDER", "auto")
     ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     ollama_model = os.getenv("OLLAMA_MODEL", "qwen3:1.7b")
     anthropic_api_key = os.getenv("ANTHROPIC_API_KEY", "")
@@ -26,6 +26,10 @@ class Config:
     jira_project_key = os.getenv("JIRA_PROJECT_KEY", "")
     jira_min_severity = os.getenv("JIRA_MIN_SEVERITY", "high")
     jira_max_issues_per_run = int(os.getenv("JIRA_MAX_ISSUES_PER_RUN", "5"))
+    github_token = os.getenv("GITHUB_TOKEN", "")
+    github_repo = os.getenv("GITHUB_REPO", "")          # owner/name
+    github_min_severity = os.getenv("GITHUB_MIN_SEVERITY", "high")
+    github_max_issues_per_run = int(os.getenv("GITHUB_MAX_ISSUES_PER_RUN", "5"))
     max_llm_calls = int(os.getenv("MAX_LLM_CALLS_PER_RUN", "40"))
     allow_private_network = os.getenv("ALLOW_PRIVATE_NETWORK", "true").lower() != "false"
     allowed_domains = [d.strip().lower() for d in os.getenv("ALLOWED_DOMAINS", "").split(",") if d.strip()]

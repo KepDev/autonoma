@@ -43,6 +43,19 @@ def app_url():
     srv.shutdown()
 
 
+def test_works_with_no_llm_at_all(app_url, tmp_path):
+    """The headline open-source promise: no LLM, no cloud, still a real verdict."""
+    goal = f"Go to {app_url} then type alice in Username and secret in Password, click Login and verify Welcome alice"
+    try:
+        result = asyncio.run(AgentLoop(None, timeout_s=90).run(goal, artifacts_dir=str(tmp_path)))
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("chromium not installed")
+        raise
+    assert result.passed, result.verdict
+    assert any(f.type == "console_error" for f in result.findings)
+
+
 def test_login_flow_reports_pass_and_passive_findings(app_url, tmp_path):
     goal = f"Go to {app_url} then type alice in Username and secret in Password, click Login and verify Welcome alice"
     try:

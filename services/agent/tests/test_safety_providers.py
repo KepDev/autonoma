@@ -64,9 +64,37 @@ def test_post_json_fails_fast_on_4xx():
 
 
 def test_provider_factory(monkeypatch):
-    for name in ("openai", "gemini", "claude", "ollama"):
+    for name in ("openai", "gemini", "claude", "ollama", "none"):
         monkeypatch.setattr(config, "llm_provider", name)
         assert get_provider().name == name
+
+
+def test_auto_falls_back_to_none_when_ollama_down(monkeypatch):
+    monkeypatch.setattr(config, "llm_provider", "auto")
+    monkeypatch.setattr(config, "ollama_base_url", "http://127.0.0.1:1")
+    assert get_provider().name == "none"
+
+
+def test_unreachable_llm_trips_breaker_once():
+    class Down:
+        name = "ollama"
+        calls = 0
+
+        async def complete(self, system, user, json_mode=False):
+            Down.calls += 1
+            raise httpx.ConnectError("refused")
+
+    loop = AgentLoop(Down())
+    d1 = asyncio.run(loop.decide_next("g", "obs", []))
+    d2 = asyncio.run(loop.decide_next("g", "obs", []))
+    assert d1["action"] == d2["action"] == "finish"
+    assert Down.calls == 1 and loop.provider.unavailable
+
+
+def test_no_llm_without_assertion_gives_actionable_verdict():
+    loop = AgentLoop(None)
+    ok, verdict = asyncio.run(loop.validate("open the page", [StepResult(0, "navigate", "u", "ok")]))
+    assert not ok and "no LLM" in verdict
 
 
 def test_llm_call_budget_enforced():
