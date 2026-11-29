@@ -1,0 +1,24 @@
+name: Autonoma QA
+description: Run an Autonoma AI QA goal and fail the build on failure or serious findings.
+inputs:
+  prompt: { description: Goal in natural language, required: true }
+  url: { description: Autonoma API base URL, required: true }
+  token: { description: Autonoma API token (use a secret), required: true }
+  fail-on: { description: "Fail on findings >= low|warning|medium|high|none", default: high }
+  timeout: { description: Max seconds to wait, default: "900" }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with: { python-version: "3.12" }
+    - shell: bash
+      env:
+        AUTONOMA_TOKEN: ${{ inputs.token }}
+        AUTONOMA_URL: ${{ inputs.url }}
+        GOAL: ${{ inputs.prompt }}
+      run: >
+        python "${{ github.action_path }}/../cli/autonoma_cli.py" run "$GOAL"
+        --fail-on "${{ inputs.fail-on }}" --timeout "${{ inputs.timeout }}" --report autonoma-report.html
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with: { name: autonoma-report, path: autonoma-report.html, if-no-files-found: ignore }

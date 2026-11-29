@@ -12,7 +12,9 @@ captures, logs), avec intégration UnifyQA / Jira / Azure DevOps / CI.
 - [x] Étape 1 — Analyse marché & positionnement → `docs/01-market-and-positioning.md`
 - [x] Étape 1 — Architecture initiale → `docs/02-initial-architecture.md`
 - [x] **Phase 1 — Scaffolding du repo** (ce commit) → `docs/03-phase1-scaffold.md`
-- [ ] Phase 2 — MVP : vrai grounding DOM, preuves (vidéo/R2), auth/RBAC, WebSocket live, dashboard replay
+- [x] Phase 2 — grounding, evidence (video/screenshots, local or S3/R2 via `S3_*`), auth + rate limiting, live WebSocket, dashboard, reports
+- [x] Phase 3 — production hardening, passive bug detection, navigation guard, OpenAI/Gemini providers, run budgets, CI CLI/Action, webhook + Jira
+- [ ] Next — Azure DevOps, accessibility (axe) + visual diff, finer RBAC, vision fallback for non-DOM apps
 
 ## Structure
 ```
@@ -36,6 +38,25 @@ cd apps/web && npm install && npm run dev   # http://localhost:3000
 ```
 API : http://localhost:8000/health · http://localhost:8000/runs
 
+## Use in CI
+```bash
+AUTONOMA_URL=https://autonoma.example.com AUTONOMA_TOKEN=... \
+  python packages/cli/autonoma_cli.py run "Go to https://staging.app and verify login works" \
+  --report report.html --fail-on high
+```
+Exit codes: 0 pass · 1 failed / finding ≥ `--fail-on` · 2 usage error · 3 timeout. A ready-made
+GitHub Action lives in `packages/github-action`. Per-run budgets: `RUN_TIMEOUT_SECONDS`, `MAX_LLM_CALLS_PER_RUN`.
+
+## Production
+```bash
+cp .env.example .env     # set APP_ENV=production, JWT_SECRET (>=32 chars), CORS_ORIGINS, DB password
+docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build
+```
+In production mode the API refuses to boot with the default `JWT_SECRET` or `CORS_ORIGINS=*`.
+Probes: `/health` (liveness), `/health/ready` (DB + Redis, 503 if degraded). Images run as non-root,
+Postgres/Redis are not exposed on the host. Put a TLS reverse proxy (Caddy/nginx) in front and set
+`TRUST_PROXY_HEADERS=true`.
+
 ## Tests & CI
 17 tests (9 agent unit + 8 API integration). CI GitHub Actions (`.github/workflows/ci.yml`) sur push/PR — pour un repo PRIVE, active la facturation Actions (gratuit jusqu'a 2000 min/mois). Alternative 100% gratuite et locale : `make hooks` installe un hook pre-push qui lance les tests avant chaque push (aucune minute GitHub).
 ```bash
@@ -45,7 +66,11 @@ cd services/api && pytest tests -q
 
 ## Stack
 Next.js · FastAPI (Python) · PostgreSQL · Redis · **Playwright** (Computer Use) · Docker.
-AI layer multi-provider : Ollama (défaut) / Claude / GPT / Gemini.
+AI layer multi-provider : Ollama (défaut) / Claude / OpenAI (and compatible) / Gemini, with retry + backoff.
+Every run also reports passive findings: JS exceptions, console errors, failed requests, HTTP 4xx/5xx.
+Navigation is guarded (http/https only, cloud-metadata blocked, optional `ALLOWED_DOMAINS`).
+When a run finishes, Autonoma can POST a signed webhook (Slack/Teams/any) and open Jira bugs for
+serious findings — see the Integrations block in `.env.example`.
 
 ## Méthode
 Construction **étape par étape** : chaque étape est expliquée, livrée, testable, puis
