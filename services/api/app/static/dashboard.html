@@ -4,195 +4,295 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Autonoma — AI QA Engineer</title>
+<script>
+/* Thème avant le premier rendu : choix enregistré, sinon préférence du système. */
+(function(){
+  var t=null; try{ t=localStorage.getItem('autonoma_theme'); }catch(e){}
+  if(t!=='light'&&t!=='dark'){ t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'; }
+  document.documentElement.setAttribute('data-theme',t);
+})();
+</script>
 <style>
-  :root{
-    --bg:#08080e; --panel:#12121c; --panel2:#181826; --panel3:#1e1e30;
-    --bd:#26263a; --bd2:#33334d; --fg:#ececf3; --mut:#9a9ab5; --mut2:#6c6c85;
-    --acc:#7c6cff; --acc2:#a08cff; --grad:linear-gradient(135deg,#7c6cff,#9d5cff);
-    --ok:#4ade80; --okbg:#0e3d24; --warn:#fbbf5c; --warnbg:#3d2a0e;
-    --err:#ff7a90; --errbg:#3d1420; --info:#6cc0ff; --infobg:#0e2c44;
+  :root,[data-theme="light"]{
+    color-scheme:light;
+    --bg:#f3f5f9; --panel:#ffffff; --panel2:#f6f8fb; --panel3:#e9eef6;
+    --bd:#d3dae5; --bd2:#b3bfcf; --fg:#141d2b; --mut:#445166; --mut2:#5c6b80;
+    --acc:#1b4fc4; --btn:#1d56cf; --btn-h:#1948b0; --btnfg:#ffffff; --accbg:#e3ecfc;
+    --code:#f1f4f9; --shadow:0 1px 2px rgba(20,29,43,.06),0 4px 14px rgba(20,29,43,.06);
+    --ok:#0c6638; --okbg:#d9f3e4; --fail:#a11d2d; --failbg:#fde2e6;
+    --warn:#85470a; --warnbg:#fcebd1; --info:#0a56a6; --infobg:#dbeafb;
+    --neu:#3f4e63; --neubg:#e6ebf3; --danger:#b42334; --dangerbg:#fdecee;
+  }
+  [data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#0e131a; --panel:#161d27; --panel2:#1b2430; --panel3:#243040;
+    --bd:#2a3646; --bd2:#3b4b60; --fg:#e7ecf3; --mut:#a6b3c5; --mut2:#8d9bb0;
+    --acc:#7fb2ff; --btn:#2f6bdb; --btn-h:#2a5fc4; --btnfg:#ffffff; --accbg:#16294a;
+    --code:#0f151d; --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+    --ok:#6fe3a2; --okbg:#12361f; --fail:#ff9fab; --failbg:#3b1a21;
+    --warn:#f6bd62; --warnbg:#3a2b10; --info:#8ec5ff; --infobg:#12304d;
+    --neu:#b7c3d3; --neubg:#263244; --danger:#ff8f9d; --dangerbg:#3b1a21;
   }
   *{box-sizing:border-box}
-  html,body{height:100%}
-  body{margin:0;font-family:'Segoe UI',system-ui,Roboto,sans-serif;
-    background:radial-gradient(1200px 600px at 80% -10%,rgba(124,108,255,.10),transparent 60%),var(--bg);
-    color:var(--fg);font-size:14px;line-height:1.5}
-  button{font:inherit;cursor:pointer;border:0;border-radius:9px;padding:9px 15px;background:var(--grad);
-    color:#fff;font-weight:600;transition:transform .06s,filter .15s;box-shadow:0 4px 14px rgba(124,108,255,.25)}
-  button:hover{filter:brightness(1.08)} button:active{transform:translateY(1px)}
-  button.ghost{background:var(--panel3);border:1px solid var(--bd2);color:var(--fg);box-shadow:none;font-weight:500}
-  button.ghost:hover{border-color:var(--acc)}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);
+    color:var(--fg);font-size:14px;line-height:1.5;overflow-x:hidden}
+  :focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .skip{position:absolute;left:8px;top:-60px;background:var(--btn);color:var(--btnfg);padding:8px 12px;border-radius:8px;z-index:100}
+  .skip:focus{top:8px}
+  button{font:inherit;cursor:pointer;border:1px solid transparent;border-radius:8px;padding:8px 14px;background:var(--btn);
+    color:var(--btnfg);font-weight:600;transition:background .15s,border-color .15s}
+  button:hover{background:var(--btn-h)}
+  button.ghost{background:var(--panel);border-color:var(--bd2);color:var(--fg);font-weight:500}
+  button.ghost:hover{background:var(--panel3)}
+  button.danger{background:var(--panel);border-color:var(--danger);color:var(--danger);font-weight:600}
+  button.danger:hover{background:var(--dangerbg)}
   button.sm{padding:6px 11px;font-size:12.5px}
-  button:disabled{opacity:.45;cursor:default;filter:none;transform:none}
-  input,textarea,select{font:inherit;background:#0c0c16;color:var(--fg);border:1px solid var(--bd);
-    border-radius:9px;padding:10px 12px;outline:none;transition:border-color .15s}
-  input:focus,textarea:focus,select:focus{border-color:var(--acc)}
-  textarea{width:100%;resize:vertical;min-height:70px;font-family:inherit}
-  a{color:var(--acc2);text-decoration:none}
-  .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
-    font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px}
-  .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
-  .b-queued{background:#2a2a40;color:#b9b9d6}
-  .b-running{background:var(--infobg);color:var(--info);animation:pulse 1.3s infinite}
-  .b-passed{background:var(--okbg);color:var(--ok)}
-  .b-failed{background:var(--warnbg);color:var(--warn)}
-  .b-error{background:var(--errbg);color:var(--err)}
-  .b-blocked{background:#3d2e0e;color:var(--warn)}
-  .b-no_project{background:#2a2a40;color:var(--mut)}
-  @keyframes pulse{50%{opacity:.5}}
-  @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-  #login{max-width:400px;margin:11vh auto;padding:32px;background:var(--panel);
-    border:1px solid var(--bd);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.4);animation:fadein .3s}
-  .logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:22px;letter-spacing:-.3px}
-  .logo .mark{width:34px;height:34px;border-radius:9px;background:var(--grad);display:grid;place-items:center;
-    font-size:18px;box-shadow:0 4px 14px rgba(124,108,255,.4)}
-  .logo span{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-  #login .pitch{color:var(--mut);font-size:13px;margin:14px 0 20px}
-  #login input{width:100%;margin:6px 0}
-  .row{display:flex;gap:9px}
-  .topbar{display:flex;align-items:center;gap:14px;padding:13px 22px;border-bottom:1px solid var(--bd);
-    background:rgba(18,18,28,.7);backdrop-filter:blur(10px);position:sticky;top:0;z-index:20}
-  .topbar .tag{color:var(--mut);font-size:12.5px;padding-left:14px;border-left:1px solid var(--bd2)}
-  .avatar{width:30px;height:30px;border-radius:50%;background:var(--grad);display:grid;place-items:center;
-    font-weight:700;font-size:13px;color:#fff}
-  .grid{display:grid;grid-template-columns:380px 1fr;gap:18px;padding:18px;align-items:start;max-width:1500px;margin:0 auto}
-  .card{background:var(--panel);border:1px solid var(--bd);border-radius:16px;padding:18px;animation:fadein .25s}
-  .card h3{margin:0 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut2);font-weight:700}
+  button:disabled{opacity:.5;cursor:default}
+  .topbar button,.hd-actions button,.seg button,.tab,.loginwrap button{white-space:nowrap}
+  input,textarea,select{font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--bd2);
+    border-radius:8px;padding:9px 11px;min-width:0}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);outline-offset:0;border-color:var(--acc)}
+  textarea{width:100%;resize:vertical;min-height:84px}
+  input[type=checkbox]{width:auto;accent-color:var(--btn)}
+  a{color:var(--acc)}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+  label{font-size:13px;font-weight:600;color:var(--mut)}
+
+  .badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;white-space:nowrap;
+    font-size:11.5px;font-weight:700;background:var(--neubg);color:var(--neu)}
+  .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .b-queued{background:var(--neubg);color:var(--neu)} .b-cancelled,.b-no_project{background:var(--neubg);color:var(--neu)}
+  .b-running{background:var(--infobg);color:var(--info)} .b-running::before{animation:pulse 1.3s infinite}
+  .b-passed,.b-ok{background:var(--okbg);color:var(--ok)}
+  .b-failed{background:var(--failbg);color:var(--fail)}
+  .b-error,.b-blocked{background:var(--warnbg);color:var(--warn)}
+  @keyframes pulse{50%{opacity:.3}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px;letter-spacing:-.2px}
+  .logo .mark{width:32px;height:32px;border-radius:9px;background:var(--btn);color:#fff;display:grid;place-items:center;font-size:17px}
+  .logo b{color:var(--acc)}
+  #loginView{max-width:420px;margin:9vh auto 0;padding:0 14px}
+  .loginbox{background:var(--panel);border:1px solid var(--bd);border-radius:16px;padding:28px;box-shadow:var(--shadow)}
+  .loginbox .pitch{color:var(--mut);margin:14px 0 18px}
+  .loginbox label{display:block;margin:12px 0 4px}
+  .loginbox input{width:100%}
+  .row{display:flex;gap:9px;align-items:center}
+  .loginwrap{display:flex;justify-content:flex-end;margin-bottom:10px}
+  .errtxt{color:var(--danger);margin-top:12px;min-height:1.4em}
+  .errtxt small{display:block;color:var(--mut)}
+
+  .topbar{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--bd);
+    background:var(--panel);position:sticky;top:0;z-index:20}
+  .topbar .tag{color:var(--mut);font-size:12.5px;padding-left:12px;border-left:1px solid var(--bd2)}
+  .topbar .sp{flex:1}
+  .avatar{width:30px;height:30px;border-radius:50%;background:var(--accbg);color:var(--acc);display:grid;place-items:center;
+    font-weight:700;font-size:13px;flex:none}
+  .who{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+  #netbar{background:var(--warnbg);color:var(--warn);padding:7px 20px;font-size:13px;text-align:center}
+
+  .statsrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:16px 18px 0;max-width:1500px;margin:0 auto}
+  .stat{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:11px 14px;box-shadow:var(--shadow)}
+  .stat b{display:block;font-size:22px;font-weight:800;line-height:1.2}
+  .stat small{color:var(--mut2);font-size:11.5px;font-weight:600}
+  .grid{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:16px;padding:16px 18px 28px;
+    align-items:start;max-width:1500px;margin:0 auto}
+  .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .card{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:16px;box-shadow:var(--shadow);min-width:0}
+  .card h2.h{margin:0 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut2);font-weight:700}
   .muted{color:var(--mut)} .mut2{color:var(--mut2)}
-  .stat{display:flex;gap:16px;margin-bottom:12px}
-  .stat div{flex:1;background:var(--panel2);border:1px solid var(--bd);border-radius:11px;padding:10px 12px}
-  .stat b{display:block;font-size:20px;font-weight:800}
-  .stat small{color:var(--mut2);font-size:11px;text-transform:uppercase;letter-spacing:.4px}
-  .seg{display:flex;background:var(--panel2);border:1px solid var(--bd);border-radius:10px;padding:3px;margin-bottom:11px}
-  .seg button{flex:1;background:transparent;box-shadow:none;color:var(--mut);font-weight:600;padding:7px;border-radius:7px}
-  .seg button.on{background:var(--panel3);color:var(--fg);box-shadow:0 1px 6px rgba(0,0,0,.3)}
+  .seg{display:flex;background:var(--panel3);border-radius:9px;padding:3px;margin-bottom:11px}
+  .seg button{flex:1;background:transparent;color:var(--mut);font-weight:600;padding:6px 8px;border-radius:7px}
+  .seg button[aria-pressed=true]{background:var(--panel);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
-  .chip{font-size:11.5px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--bd);
-    color:var(--mut);cursor:pointer;transition:.15s}
-  .chip:hover{border-color:var(--acc);color:var(--fg)}
-  .searchrow{display:flex;gap:8px;margin-bottom:10px}
-  .runlist{max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:7px}
-  .runitem{padding:11px 12px;border:1px solid var(--bd);border-left:3px solid var(--bd2);border-radius:11px;
-    background:var(--panel2);cursor:pointer;transition:.15s}
-  .runitem:hover{border-color:var(--acc);background:var(--panel3)}
-  .runitem.active{border-color:var(--acc);border-left-color:var(--acc);background:var(--panel3);box-shadow:0 0 0 1px var(--acc)}
-  .runitem.st-passed{border-left-color:var(--ok)} .runitem.st-failed{border-left-color:var(--warn)}
-  .runitem.st-error{border-left-color:var(--err)} .runitem.st-running{border-left-color:var(--info)}
-  .runitem .p{font-size:13px;margin-top:5px;color:#d3d3e2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .runitem .meta{display:flex;align-items:center;gap:8px}
-  .runitem .meta code{font-size:10.5px;color:var(--mut2)}
-  #detail{min-height:70vh}
+  .chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--bd);
+    color:var(--mut);font-weight:500;text-align:left}
+  .chip:hover{border-color:var(--acc);color:var(--fg);background:var(--panel2)}
+  .filters{display:flex;gap:8px;margin-bottom:10px}
+  .filters input{flex:1}
+  .runlist{list-style:none;margin:0;padding:0;max-height:56vh;overflow:auto;display:flex;flex-direction:column;gap:7px}
+  .runitem{display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--bd);border-left:4px solid var(--bd2);
+    border-radius:10px;background:var(--panel2);color:var(--fg);font-weight:400}
+  .runitem:hover{background:var(--panel3)}
+  .runitem[aria-current=true]{border-color:var(--acc);border-left-color:var(--acc);background:var(--accbg)}
+  .runitem.st-passed{border-left-color:var(--ok)} .runitem.st-failed{border-left-color:var(--fail)}
+  .runitem.st-error{border-left-color:var(--warn)} .runitem.st-running{border-left-color:var(--info)}
+  .runitem .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .runitem .when{font-size:11.5px;color:var(--mut2)}
+  .runitem .p{display:block;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .listfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:12.5px;color:var(--mut2)}
+
+  #detail{min-height:60vh;scroll-margin-top:70px}
   .dhead{display:flex;align-items:flex-start;gap:12px}
-  .dhead .title{flex:1;font-size:15px;font-weight:600;line-height:1.4}
-  .verdict{margin-top:8px;padding:9px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--bd);
-    font-size:13px;color:var(--mut)}
-  .kpi{display:flex;gap:12px;margin:14px 0}
-  .kpi div{background:var(--panel2);border:1px solid var(--bd);border-radius:10px;padding:8px 14px;text-align:center}
-  .kpi b{display:block;font-size:17px;font-weight:800} .kpi small{color:var(--mut2);font-size:10.5px;text-transform:uppercase}
-  .hd-actions{display:flex;gap:9px;flex-wrap:wrap;margin:6px 0 4px}
-  .tabs{display:flex;gap:6px;margin:16px 0 14px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
-  .tab{padding:8px 14px;border-radius:9px 9px 0 0;background:transparent;font-size:13px;cursor:pointer;
-    color:var(--mut);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
-  .tab:hover{color:var(--fg)}
-  .tab.active{color:var(--fg);border-bottom-color:var(--acc)}
-  .step{border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:9px;background:var(--panel2);animation:fadein .2s}
-  .step .hd{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-  .step .act{font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px;background:var(--panel3);color:var(--acc2)}
-  .step .dt{color:var(--mut);font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
-  .obs{margin-top:9px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#bdbdd4;white-space:pre-wrap;
-    background:#0b0b14;border:1px solid var(--bd);border-radius:9px;padding:10px;max-height:170px;overflow:auto}
-  .thumb{margin-top:9px;max-height:130px;border-radius:9px;border:1px solid var(--bd);cursor:zoom-in;transition:.15s}
-  .thumb:hover{border-color:var(--acc)}
-  .finding{border-left:3px solid;padding:10px 13px;border-radius:9px;background:var(--panel2);margin-bottom:9px}
-  .f-high{border-color:var(--err)} .f-warning{border-color:var(--warn)}
-  .live{font-family:ui-monospace,monospace;font-size:11.5px;background:#0b0b14;border:1px solid var(--bd);
-    border-radius:10px;padding:11px;max-height:170px;overflow:auto}
-  .live .ev{padding:1.5px 0;color:#9cc3ff}
-  .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:60}
-  .lightbox img{max-width:92vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 80px rgba(0,0,0,.6)}
-  .empty{color:var(--mut2);text-align:center;padding:48px 20px}
-  .empty .big{font-size:40px;opacity:.35;margin-bottom:10px}
-  video{width:100%;border-radius:12px;background:#000;border:1px solid var(--bd)}
-  .matchbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 15px;border-radius:12px;
-    background:var(--panel2);border:1px solid var(--bd);margin-bottom:14px}
+  .dhead .title{flex:1;margin:0;font-size:16px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;max-height:8.4em;overflow:auto}
+  .metaline{color:var(--mut2);font-size:12.5px;margin:6px 0 0;overflow-wrap:anywhere}
+  .verdict{margin-top:10px;padding:9px 12px;border-radius:9px;background:var(--panel2);border:1px solid var(--bd);color:var(--mut);overflow-wrap:anywhere}
+  .notice{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid var(--bd2);background:var(--warnbg);color:var(--warn)}
+  .notice.info{background:var(--infobg);color:var(--info)}
+  .notice details{margin-top:6px;color:var(--fg)}
+  .notice summary{cursor:pointer;color:inherit;font-weight:600}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px;margin:14px 0}
+  .kpi div{background:var(--panel2);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;text-align:center}
+  .kpi b{display:block;font-size:17px;font-weight:800} .kpi small{color:var(--mut2);font-size:11.5px;font-weight:600}
+  .hd-actions{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
+  .tabs{display:flex;gap:4px;margin:16px 0 14px;border-bottom:1px solid var(--bd);overflow-x:auto}
+  .tab{flex:none;background:transparent;color:var(--mut);font-weight:600;border-radius:8px 8px 0 0;border:0;
+    border-bottom:3px solid transparent;padding:8px 13px;margin-bottom:-1px}
+  .tab:hover{color:var(--fg);background:var(--panel2)}
+  .tab[aria-selected=true]{color:var(--acc);border-bottom-color:var(--acc)}
+  .step{border:1px solid var(--bd);border-radius:11px;padding:11px 13px;margin-bottom:9px;background:var(--panel2)}
+  .step .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .step .n{color:var(--mut2);font-size:12px;font-weight:700}
+  .step .act{font-weight:700;font-size:12.5px;padding:1px 8px;border-radius:6px;background:var(--accbg);color:var(--acc)}
+  .step .dt{color:var(--mut);font-family:ui-monospace,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere;min-width:0}
+  .obs{margin:9px 0 0;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--fg);white-space:pre-wrap;
+    overflow-wrap:anywhere;background:var(--code);border:1px solid var(--bd);border-radius:9px;padding:10px;max-height:180px;overflow:auto}
+  .step details{margin-top:8px} .step summary{cursor:pointer;color:var(--mut);font-size:12.5px}
+  .thumbbtn{display:block;margin-top:9px;padding:0;border:1px solid var(--bd);border-radius:9px;background:transparent;max-width:100%}
+  .thumbbtn:hover{background:transparent;border-color:var(--acc)}
+  .thumbbtn img{display:block;max-height:130px;max-width:100%;border-radius:8px}
+  .finding{border-left:4px solid;padding:10px 13px;border-radius:9px;background:var(--panel2);margin-bottom:9px;overflow-wrap:anywhere}
+  .f-high{border-color:var(--fail)} .f-warning{border-color:var(--warn)}
+  .live{font-family:ui-monospace,monospace;font-size:11.5px;background:var(--code);border:1px solid var(--bd);
+    border-radius:10px;padding:10px;max-height:150px;overflow:auto;overflow-wrap:anywhere}
+  .live .ev{padding:1px 0;color:var(--info)}
+  .empty{color:var(--mut2);text-align:center;padding:40px 16px}
+  .empty .big{font-size:36px;opacity:.5;margin-bottom:8px}
+  video{display:block;width:100%;max-width:100%;border-radius:10px;background:#000;border:1px solid var(--bd)}
+  .matchbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;
+    background:var(--panel2);border:1px solid var(--bd);margin-bottom:12px}
   .match-ok{color:var(--ok);font-weight:700} .match-div{color:var(--warn);font-weight:700}
-  .filehdr{display:flex;align-items:center;gap:8px;margin:14px 0 5px;font-size:12.5px}
-  .filehdr .fn{font-family:ui-monospace,monospace;color:var(--fg)}
-  .filehdr .pill{font-size:10px;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:999px;font-weight:700}
-  .pill-pw{background:var(--infobg);color:var(--info)} .pill-bdd{background:#123d2a;color:var(--ok)}
-  .pill-cfg{background:#2a2a40;color:var(--mut)}
+  .filehdr{display:flex;align-items:center;gap:8px;margin:14px 0 5px;font-size:12.5px;flex-wrap:wrap}
+  .filehdr .fn{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+  .pill{font-size:10.5px;padding:1px 8px;border-radius:999px;font-weight:700}
+  .pill-pw{background:var(--infobg);color:var(--info)} .pill-bdd{background:var(--okbg);color:var(--ok)}
+
+  dialog{border:1px solid var(--bd2);border-radius:14px;background:var(--panel);color:var(--fg);padding:20px;
+    max-width:min(440px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  dialog::backdrop{background:rgba(10,14,20,.6)}
+  dialog h2{margin:0 0 8px;font-size:16px} dialog p{margin:0 0 16px;color:var(--mut);overflow-wrap:anywhere}
+  dialog .row{justify-content:flex-end}
+  #lightbox{background:transparent;border:0;padding:0;max-width:96vw}
+  #lightbox img{display:block;max-width:94vw;max-height:90vh;border-radius:10px}
+  #toasts{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:80;max-width:min(380px,calc(100vw - 28px))}
+  .toast{background:var(--panel);border:1px solid var(--bd2);border-left:5px solid var(--danger);border-radius:10px;
+    padding:10px 12px;box-shadow:var(--shadow);overflow-wrap:anywhere}
+  .toast.ok{border-left-color:var(--ok)} .toast.info{border-left-color:var(--info)}
+  .toast b{display:block} .toast span{color:var(--mut);font-size:13px}
+
+  @media (max-width:1100px){.statsrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media (max-width:900px){
+    .grid{grid-template-columns:minmax(0,1fr);padding:12px}
+    .statsrow{padding:12px 12px 0}
+    .topbar{padding:9px 12px} .topbar .tag,.who{display:none}
+    .runlist{max-height:46vh}
+  }
+  @media (max-width:520px){.statsrow{grid-template-columns:repeat(2,minmax(0,1fr))} .loginbox{padding:20px} .card{padding:13px}}
 </style>
 </head>
 <body>
-<div id="login">
-  <div class="logo"><span class="mark">🛡️</span> Auto<span>noma</span></div>
-  <div class="pitch">Décris un test en langage naturel — ou importe un cas de test.
-    Autonoma génère un test <b>Playwright</b> fiable + un scénario <b>Gherkin</b>, l'exécute
-    et te livre les preuves. Aucun code à écrire.</div>
-  <input id="lg-email" placeholder="email" value="demo_dashboard@autonoma-demo.com"/>
-  <input id="lg-pass" type="password" placeholder="mot de passe" value="password"/>
-  <div class="row" style="margin-top:12px">
-    <button style="flex:1" onclick="auth('login')">Se connecter</button>
-    <button class="ghost" style="flex:1" onclick="auth('register')">Créer un compte</button>
-  </div>
-  <div id="lg-err" class="muted" style="margin-top:10px;color:var(--err)"></div>
+<a class="skip" href="#main">Aller au contenu</a>
+<div id="toasts" role="status" aria-live="polite"></div>
+
+<main id="loginView">
+  <div class="loginwrap"><button type="button" class="ghost sm" data-act="theme" aria-label="Changer de thème (clair / sombre)">◐ Thème</button></div>
+  <form class="loginbox" id="loginForm" novalidate>
+    <div class="logo"><span class="mark" aria-hidden="true">✓</span><span>Auto<b>noma</b></span></div>
+    <p class="pitch">Décrivez un test en langage naturel — ou importez un cas de test. Autonoma génère un test
+      <b>Playwright</b> fiable et un scénario <b>Gherkin</b>, l'exécute et vous livre les preuves.</p>
+    <label for="lg-email">Adresse e-mail</label>
+    <input id="lg-email" type="email" autocomplete="username" required/>
+    <label for="lg-pass">Mot de passe</label>
+    <input id="lg-pass" type="password" autocomplete="current-password" required/>
+    <div class="row" style="margin-top:16px">
+      <button type="submit" style="flex:1" id="btn-login">Se connecter</button>
+      <button type="button" class="ghost" style="flex:1" data-act="register" id="btn-register">Créer un compte</button>
+    </div>
+    <div id="lg-err" class="errtxt" role="alert"></div>
+  </form>
+</main>
+
+<div id="appView" hidden>
+  <header class="topbar">
+    <div class="logo" style="font-size:18px"><span class="mark" aria-hidden="true" style="width:28px;height:28px;font-size:15px">✓</span><span>Auto<b>noma</b></span></div>
+    <div class="tag">AI QA Engineer</div>
+    <div class="sp"></div>
+    <div class="avatar" id="avatar" aria-hidden="true">?</div>
+    <div class="who" id="who"></div>
+    <button type="button" class="ghost sm" data-act="theme" aria-label="Changer de thème (clair / sombre)">◐ Thème</button>
+    <button type="button" class="ghost sm" data-act="logout">Déconnexion</button>
+  </header>
+  <div id="netbar" hidden role="alert">Connexion au serveur perdue — nouvelle tentative automatique…</div>
+  <main id="main">
+    <section class="statsrow" id="stats" aria-label="Statistiques de vos runs"></section>
+    <div class="grid">
+      <div class="col">
+        <section class="card" aria-labelledby="h-new">
+          <h2 class="h" id="h-new">Nouveau test</h2>
+          <div class="seg" role="group" aria-label="Type de test">
+            <button type="button" id="mode-nl" data-act="mode" data-mode="nl" aria-pressed="true">Langage naturel</button>
+            <button type="button" id="mode-tc" data-act="mode" data-mode="tc" aria-pressed="false">Cas de test (UnifyQA)</button>
+          </div>
+          <div id="pane-nl">
+            <label for="prompt" class="sr">Description du test</label>
+            <textarea id="prompt" maxlength="4000" placeholder="Ex : Va sur https://the-internet.herokuapp.com/login, connecte-toi avec tomsmith / SuperSecretPassword! et vérifie 'You logged into a secure area'"></textarea>
+            <div class="chips" id="examples" aria-label="Exemples"></div>
+          </div>
+          <div id="pane-tc" hidden>
+            <label for="tcjson" class="sr">Cas de test au format JSON</label>
+            <textarea id="tcjson" spellcheck="false" style="min-height:150px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+            <div class="mut2" style="font-size:12px;margin-top:6px">Format structuré (nom, URL de base, étapes). C'est ce qu'envoie UnifyQA.</div>
+          </div>
+          <label class="row" style="margin:12px 0;font-weight:500;color:var(--fg)">
+            <input type="checkbox" id="auto"/> Auto-approuver les actions risquées
+          </label>
+          <button type="button" id="launch" data-act="create" style="width:100%" aria-keyshortcuts="Control+Enter">▸ Générer le test</button>
+          <div class="mut2" style="font-size:12px;margin-top:6px;text-align:center">Raccourci : Ctrl + Entrée</div>
+        </section>
+        <section class="card" aria-labelledby="h-runs">
+          <h2 class="h" id="h-runs">Runs</h2>
+          <div class="filters">
+            <label for="search" class="sr">Rechercher dans les runs</label>
+            <input id="search" type="search" placeholder="Rechercher…" autocomplete="off"/>
+            <label for="fstatus" class="sr">Filtrer par statut</label>
+            <select id="fstatus">
+              <option value="">Tous</option><option value="queued">En attente</option><option value="running">En cours</option>
+              <option value="passed">Réussis</option><option value="failed">Échoués</option>
+              <option value="error">Erreur</option><option value="cancelled">Annulés</option>
+            </select>
+          </div>
+          <ul class="runlist" id="runs" aria-label="Liste des runs"></ul>
+          <div class="listfoot" id="listfoot"></div>
+        </section>
+      </div>
+      <section class="card" id="detail" tabindex="-1" aria-label="Détail du run">
+        <div class="empty"><div class="big" aria-hidden="true">🧪</div>Sélectionnez un run à gauche, ou générez un nouveau test.</div>
+      </section>
+    </div>
+  </main>
 </div>
 
-<div id="app" style="display:none">
-  <div class="topbar">
-    <div class="logo" style="font-size:18px"><span class="mark" style="width:28px;height:28px;font-size:15px">🛡️</span> Auto<span>noma</span></div>
-    <div class="tag">AI QA Engineer · génère des tests fiables</div>
-    <div style="flex:1"></div>
-    <div class="avatar" id="avatar">?</div>
-    <div class="muted" id="who" style="font-size:13px"></div>
-    <button class="ghost sm" onclick="logout()">Déconnexion</button>
-  </div>
-  <div class="grid">
-    <div style="display:flex;flex-direction:column;gap:16px">
-      <div class="card">
-        <h3>Nouveau test</h3>
-        <div class="seg">
-          <button id="mode-nl" class="on" onclick="setMode('nl')">Langage naturel</button>
-          <button id="mode-tc" onclick="setMode('tc')">Cas de test (UnifyQA)</button>
-        </div>
-        <div id="pane-nl">
-          <textarea id="prompt" placeholder="Ex : Va sur https://the-internet.herokuapp.com/login, connecte-toi avec tomsmith / SuperSecretPassword! et vérifie 'You logged into a secure area'"></textarea>
-          <div class="chips" id="examples"></div>
-        </div>
-        <div id="pane-tc" style="display:none">
-          <textarea id="tcjson" style="min-height:150px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
-          <div class="mut2" style="font-size:11.5px;margin-top:6px">Format structuré (env + steps typés + résultat attendu). C'est ce qu'UnifyQA enverra.</div>
-        </div>
-        <label class="row" style="align-items:center;gap:7px;margin:11px 0;font-size:13px">
-          <input type="checkbox" id="auto" style="width:auto"/> Auto-approuver les actions risquées
-        </label>
-        <button onclick="createRun()" id="launch" style="width:100%">▸ Générer le test</button>
-      </div>
-      <div class="card">
-        <h3>Runs</h3>
-        <div class="stat" id="stats"></div>
-        <div class="searchrow">
-          <input id="search" placeholder="Rechercher…" style="flex:1" oninput="renderRuns()"/>
-          <select id="fstatus" onchange="renderRuns()">
-            <option value="">Tous</option>
-            <option>queued</option><option>running</option><option>passed</option>
-            <option>failed</option><option>error</option>
-          </select>
-        </div>
-        <div class="runlist" id="runs"></div>
-      </div>
-    </div>
-    <div class="card" id="detail">
-      <div class="empty"><div class="big">🧪</div>Sélectionne un run à gauche, ou génère un nouveau test.</div>
-    </div>
-  </div>
-</div>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2><p id="confirmText"></p>
+    <div class="row"><button type="submit" value="cancel" class="ghost">Conserver</button>
+      <button type="submit" value="ok" id="confirmOk" class="danger"></button></div>
+  </form>
+</dialog>
+<dialog id="lightbox" aria-label="Capture d'écran agrandie"><img id="lbimg" alt="Capture d'écran agrandie"/></dialog>
 
-<div class="lightbox" id="lightbox" onclick="this.style.display='none'"><img id="lbimg"/></div>
 <script>
+'use strict';
 const API = location.origin;
-let token = localStorage.getItem('autonoma_token') || '';
-let runs = [], currentId = null, ws = null, tab = 'timeline', liveEvents = [], mode = 'nl';
+const PAGE = 25, MAX_LOAD = 500, POLL_MS = 4000;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+const S = { token: lsGet('autonoma_token') || '', runs: [], total: 0, loaded: PAGE, stats: null, q: '', status: '',
+  id: null, tab: 'timeline', live: [], mode: 'nl', detail: null, sig: '', ws: null, timer: null, seq: 0, report: null };
 
 const EXAMPLES = [
   "Va sur https://the-internet.herokuapp.com/login, connecte-toi avec tomsmith / SuperSecretPassword! et vérifie 'You logged into a secure area'",
@@ -210,149 +310,453 @@ const TC_EXAMPLE = {
     { action: "verify", value: "You logged into a secure area" }
   ]
 };
+const STATUS_FR = { queued: 'En attente', running: 'En cours', passed: 'Réussi', failed: 'Échoué', error: 'Erreur',
+  cancelled: 'Annulé', blocked: 'Bloqué', ok: 'OK', no_project: 'Pas de projet' };
+const VERDICT_FR = {
+  'Cancelled by user': 'Annulé par l’utilisateur.',
+  'Blocked: one or more steps require human approval.': 'Bloqué : une ou plusieurs étapes nécessitent votre approbation.',
+  'Goal assertion passed.': 'L’assertion attendue est validée.'
+};
 
-function h(s){return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function badge(s){return '<span class="badge b-'+s+'">'+s+'</span>';}
+/* ---------- sécurité : échappement systématique de tout contenu dynamique ---------- */
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
+function h(v) { return String(v == null ? '' : v).replace(/[&<>"'`]/g, c => ESC[c]); }   // texte ET attributs
+function cls(v) { return String(v == null ? '' : v).replace(/[^a-z0-9_-]/gi, ''); }        // valeur de classe CSS
+const $ = id => document.getElementById(id);
+function badge(s) { return '<span class="badge b-' + cls(s) + '">' + h(STATUS_FR[s] || s) + '</span>'; }
 
-async function api(path, opts){
-  opts = opts || {};
-  const r = await fetch(API+path, Object.assign({}, opts, {headers: Object.assign({'Authorization':'Bearer '+token,'Content-Type':'application/json'}, opts.headers||{})}));
-  if(r.status===401){ logout(); throw new Error('401'); }
+/* ---------- formats ---------- */
+function fmtDur(s) {
+  if (s == null || isNaN(s)) return '';
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + ' s';
+  const m = Math.floor(s / 60), r = s % 60;
+  return m < 60 ? m + ' min ' + String(r).padStart(2, '0') + ' s' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+}
+function fmtDate(iso) {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? d.toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+}
+function ago(iso) {
+  const d = iso ? new Date(iso) : null; if (!d || isNaN(d)) return '';
+  const s = (Date.now() - d) / 1000;
+  if (s < 45) return 'à l’instant';
+  if (s < 3600) return 'il y a ' + Math.round(s / 60) + ' min';
+  if (s < 86400) return 'il y a ' + Math.round(s / 3600) + ' h';
+  return fmtDate(iso);
+}
+function elapsed(r) {
+  if (r.duration_s != null) return r.duration_s;
+  if (r.status === 'running' && r.started_at) return (Date.now() - new Date(r.started_at)) / 1000;
+  return null;
+}
+const isActive = st => st === 'queued' || st === 'running';
+const verdictFr = v => VERDICT_FR[v] || v;
+
+/* ---------- réseau + messages d'erreur conviviaux ---------- */
+class ApiError extends Error { constructor(status, detail) { super('api'); this.status = status; this.detail = detail; } }
+async function req(path, opts, auth) {
+  opts = opts || {}; auth = auth !== false;
+  const headers = Object.assign({}, auth ? { Authorization: 'Bearer ' + S.token } : {},
+    opts.body ? { 'Content-Type': 'application/json' } : {}, opts.headers || {});
+  let r;
+  try { r = await fetch(API + path, Object.assign({}, opts, { headers })); }
+  catch (e) { throw new ApiError(0); }
+  if (r.status === 401 && auth) { logout('Votre session a expiré. Reconnectez-vous.'); throw new ApiError(401); }
+  if (!r.ok) { let d = null; try { d = (await r.json()).detail; } catch (e) {} throw new ApiError(r.status, d); }
   return r;
 }
-async function auth(kind){
-  const email=document.getElementById('lg-email').value, password=document.getElementById('lg-pass').value;
-  const r = await fetch(API+'/auth/'+kind, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:password})});
-  if(!r.ok){ let dt='Échec'; try{ const j=await r.json(); dt = (typeof j.detail==='string')? j.detail : (Array.isArray(j.detail)? j.detail.map(function(e){return e.msg||JSON.stringify(e);}).join('; ') : (j.detail? JSON.stringify(j.detail):'Échec')); }catch(e){} document.getElementById('lg-err').textContent = dt; return; }
-  token = (await r.json()).access_token; localStorage.setItem('autonoma_token', token); showApp();
-}
-function logout(){ token=''; localStorage.removeItem('autonoma_token'); document.getElementById('app').style.display='none'; document.getElementById('login').style.display='block'; if(ws)ws.close(); }
-async function showApp(){
-  document.getElementById('login').style.display='none';
-  document.getElementById('app').style.display='block';
-  document.getElementById('examples').innerHTML = EXAMPLES.map(function(e,i){return '<span class="chip" onclick="useExample('+i+')">'+h(e.slice(0,42))+'…</span>';}).join('');
-  document.getElementById('tcjson').value = JSON.stringify(TC_EXAMPLE, null, 2);
-  try{ const me=await (await api('/auth/me')).json(); document.getElementById('who').textContent=me.email+' · '+me.role; document.getElementById('avatar').textContent=(me.email[0]||'?').toUpperCase(); }catch(e){return;}
-  loadRuns(); setInterval(loadRuns, 3000);
-}
-function setMode(m){ mode=m;
-  document.getElementById('mode-nl').className = m==='nl'?'on':'';
-  document.getElementById('mode-tc').className = m==='tc'?'on':'';
-  document.getElementById('pane-nl').style.display = m==='nl'?'block':'none';
-  document.getElementById('pane-tc').style.display = m==='tc'?'block':'none';
-}
-function useExample(i){ document.getElementById('prompt').value = EXAMPLES[i]; }
-async function loadRuns(){ try{ runs = await (await api('/runs')).json(); renderStats(); renderRuns(); }catch(e){} }
-function renderStats(){
-  const c={passed:0,failed:0,running:0,total:runs.length};
-  runs.forEach(function(r){ if(r.status==='passed')c.passed++; else if(r.status==='failed'||r.status==='error')c.failed++; else if(r.status==='running'||r.status==='queued')c.running++; });
-  document.getElementById('stats').innerHTML =
-    '<div><b>'+c.total+'</b><small>Total</small></div>'+
-    '<div><b style="color:var(--ok)">'+c.passed+'</b><small>Réussis</small></div>'+
-    '<div><b style="color:var(--warn)">'+c.failed+'</b><small>Échecs</small></div>';
-}
-function renderRuns(){
-  const q=(document.getElementById('search').value||'').toLowerCase();
-  const fs=document.getElementById('fstatus').value;
-  const el=document.getElementById('runs'); el.innerHTML='';
-  runs.filter(function(r){return (!q||r.prompt.toLowerCase().includes(q))&&(!fs||r.status===fs);}).forEach(function(r){
-    const d=document.createElement('div'); d.className='runitem st-'+r.status+(r.id===currentId?' active':'');
-    d.onclick=function(){openRun(r.id);};
-    d.innerHTML='<div class="meta">'+badge(r.status)+'<code>'+r.id.slice(0,8)+'</code></div><div class="p">'+h(r.prompt)+'</div>';
-    el.appendChild(d);
-  });
-  if(!el.children.length) el.innerHTML='<div class="empty" style="padding:20px">Aucun run</div>';
-}
-async function createRun(){
-  const btn=document.getElementById('launch'); btn.disabled=true;
-  try{
-    let r;
-    if(mode==='tc'){
-      let tc; try{ tc=JSON.parse(document.getElementById('tcjson').value); }catch(e){ alert('JSON invalide'); return; }
-      r=await (await api('/runs/testcases',{method:'POST',body:JSON.stringify(Object.assign({auto_approve:document.getElementById('auto').checked}, tc))})).json();
-    } else {
-      const prompt=document.getElementById('prompt').value.trim(); if(!prompt) return;
-      r=await (await api('/runs',{method:'POST',body:JSON.stringify({prompt:prompt,auto_approve:document.getElementById('auto').checked})})).json();
-      document.getElementById('prompt').value='';
-    }
-    await loadRuns(); openRun(r.id);
-  } finally { btn.disabled=false; }
-}
-function openRun(id){
-  currentId=id; tab='timeline'; liveEvents=[]; renderRuns();
-  if(ws) ws.close();
-  const proto = API.startsWith('https')?'wss':'ws';
-  ws = new WebSocket(proto+'://'+location.host+'/ws/runs/'+id+'?token='+encodeURIComponent(token));
-  ws.onmessage=function(m){ const ev=JSON.parse(m.data); liveEvents.push(ev); if(currentId===id){ renderLive(); if(ev.event==='status'||ev.event==='verdict'||ev.event==='verify'||ev.event==='autofix') loadRun(id); } };
-  loadRun(id);
-}
-async function loadRun(id){
-  const r = await (await api('/runs/'+id)).json();
-  if(currentId!==id) return;
-  const media = function(p){ return API+'/runs/'+id+p+'?token='+encodeURIComponent(token); };
-  const steps=r.steps||[], finds=r.findings||[];
-  let body='';
-  if(tab==='timeline'){
-    body = steps.length? steps.map(function(s){ return '<div class="step"><div class="hd">'+badge(s.status)+'<span class="act">'+h(s.action)+'</span><span class="dt">'+h(s.detail)+'</span></div>'+(s.observation?'<div class="obs">'+h(s.observation)+'</div>':'')+(s.screenshot?'<img class="thumb" src="'+media('/steps/'+s.idx+'/image')+'" onclick="zoom(this.src)"/>':'')+'</div>'; }).join('') : '<div class="empty"><div class="big">⏳</div>Exécution en cours…</div>';
-  } else if(tab==='findings'){
-    body = finds.length? finds.map(function(f){ return '<div class="finding f-'+f.severity+'"><b>'+h(f.severity)+'</b> · '+h(f.type)+' <span class="muted">(step '+f.step_idx+')</span><div style="margin-top:4px">'+h(f.message)+'</div></div>'; }).join('') : '<div class="empty"><div class="big">✓</div>Aucun problème détecté.</div>';
-  } else if(tab==='video'){
-    body = r.video_path? '<video controls preload="none" poster="'+media('/steps/0/image')+'" src="'+media('/video')+'" style="max-height:70vh;width:100%"></video><div class="mut2" style="font-size:12px;margin-top:8px">Rejoue la session navigateur enregistrée.</div>' : '<div class="empty"><div class="big">🎬</div>Pas de vidéo pour ce run.</div>';
-  } else if(tab==='report'){
-    window._report=reportMd(r);
-    body = '<div style="margin-bottom:10px"><button class="sm" onclick="dlReport()">⬇ Télécharger le rapport (.md)</button></div><pre class="obs" style="max-height:none">'+h(window._report)+'</pre>';
-  } else if(tab==='automation'){
-    body = '<div id="autobox"><div class="empty"><div class="big">⚙️</div>Chargement…</div></div>';
+function friendly(e, ctx) {
+  const s = e && e.status;
+  if (!s) return ['Impossible de joindre le serveur.', 'Vérifiez votre connexion, puis réessayez dans un instant.'];
+  if (ctx === 'login' && s === 401) return ['E-mail ou mot de passe incorrect.', 'Vérifiez votre saisie ou créez un compte.'];
+  if (ctx === 'register' && s === 409) return ['Cette adresse e-mail est déjà utilisée.', 'Connectez-vous avec cette adresse.'];
+  if ((ctx === 'login' || ctx === 'register') && s === 422) return ['Adresse e-mail ou mot de passe invalide.', 'Saisissez une adresse e-mail valide et un mot de passe.'];
+  if (s === 429) return ['Trop de tentatives.', 'Patientez environ une minute avant de réessayer.'];
+  if (s === 404) return ['Ce run est introuvable.', 'Il a peut-être été supprimé : la liste va se mettre à jour.'];
+  if (s === 409) {
+    if (ctx === 'cancel') return ['Ce run est déjà terminé.', 'Il n’y a plus rien à annuler.'];
+    if (ctx === 'delete') return ['Ce run est en cours d’exécution.', 'Annulez-le d’abord, puis supprimez-le.'];
+    return ['Action impossible dans l’état actuel du run.', 'Actualisez la page, puis réessayez.'];
   }
-  const actions = (!r.approved? '<button class="sm" onclick="approve(\''+id+'\')">Approuver et relancer</button>' : '') + '<button class="ghost sm" onclick="loadRun(\''+id+'\')">↻ Rafraîchir</button>';
-  const liveBlock = liveEvents.length? '<div style="margin-top:14px"><div class="mut2" style="font-size:11px;letter-spacing:.4px;margin-bottom:5px">▪ FLUX LIVE</div><div class="live" id="live"></div></div>' : '';
-  const tabLabels={timeline:'Timeline',findings:'Anomalies',video:'Vidéo',report:'Rapport',automation:'Test généré'};
-  const tabsHtml = ['timeline','findings','video','report','automation'].map(function(t){ return '<div class="tab '+(tab===t?'active':'')+'" onclick="setTab(\''+t+'\')">'+tabLabels[t]+'</div>'; }).join('');
-  document.getElementById('detail').innerHTML =
-    '<div class="dhead">'+badge(r.status)+'<div class="title">'+h(r.prompt)+'</div></div>'+
-    (r.verdict?'<div class="verdict">'+h(r.verdict)+'</div>':'')+
-    '<div class="kpi"><div><b>'+steps.length+'</b><small>Étapes</small></div><div><b>'+finds.length+'</b><small>Anomalies</small></div><div><b>'+(r.approved?'Oui':'Non')+'</b><small>Approuvé</small></div></div>'+
-    '<div class="hd-actions">'+actions+'</div>'+liveBlock+
-    '<div class="tabs">'+tabsHtml+'</div><div id="tabbody">'+body+'</div>';
+  if (s === 422) {
+    if (ctx === 'create') return ['La description du test n’est pas valide.', 'Décrivez le test en 3 à 4000 caractères.'];
+    if (ctx === 'testcase') return ['Le cas de test n’est pas valide.', 'Vérifiez le nom (300 caractères max.) et le nombre d’étapes (200 max.).'];
+    return ['Certaines données sont invalides.', 'Vérifiez les champs saisis, puis réessayez.'];
+  }
+  if (s >= 500) return ['Le serveur rencontre un problème.', 'Réessayez dans un instant ; si cela persiste, prévenez votre administrateur.'];
+  return ['Une erreur est survenue.', 'Réessayez ; si cela persiste, contactez votre administrateur.'];
+}
+function toast(msg, hint, kind) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + cls(kind || 'error');
+  el.innerHTML = '<b>' + h(msg) + '</b>' + (hint ? '<span>' + h(hint) + '</span>' : '');
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), kind === 'error' || !kind ? 7000 : 4500);
+}
+function toastErr(e, ctx) { const f = friendly(e, ctx); toast(f[0], f[1], 'error'); }
+
+/* ---------- thème ---------- */
+function applyTheme(t) { document.documentElement.setAttribute('data-theme', t); }
+function toggleTheme() {
+  const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  applyTheme(t); lsSet('autonoma_theme', t);
+}
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ev => {
+  if (!lsGet('autonoma_theme')) applyTheme(ev.matches ? 'dark' : 'light');
+});
+
+/* ---------- authentification ---------- */
+async function auth(kind) {
+  const email = $('lg-email').value.trim(), password = $('lg-pass').value, err = $('lg-err');
+  err.textContent = '';
+  if (!email || !password) { err.textContent = 'Saisissez votre adresse e-mail et votre mot de passe.'; return; }
+  const btns = [$('btn-login'), $('btn-register')]; btns.forEach(b => b.disabled = true);
+  try {
+    const r = await req('/auth/' + kind, { method: 'POST', body: JSON.stringify({ email, password }) }, false);
+    S.token = (await r.json()).access_token; lsSet('autonoma_token', S.token);
+    $('lg-pass').value = '';
+    showApp();
+  } catch (e) {
+    const f = friendly(e, kind);
+    err.innerHTML = h(f[0]) + '<small>' + h(f[1]) + '</small>';
+  } finally { btns.forEach(b => b.disabled = false); }
+}
+function logout(msg) {
+  S.token = ''; lsDel('autonoma_token');
+  if (S.ws) { S.ws.close(); S.ws = null; }
+  clearInterval(S.timer); S.timer = null;
+  S.id = null; S.detail = null; S.runs = []; S.stats = null;
+  $('appView').hidden = true; $('loginView').hidden = false;
+  $('lg-err').textContent = msg || '';
+}
+async function showApp() {
+  $('loginView').hidden = true; $('appView').hidden = false;
+  $('examples').innerHTML = EXAMPLES.map((e, i) => '<button type="button" class="chip" data-act="example" data-i="' + i + '">' + h(e.slice(0, 42)) + '…</button>').join('');
+  $('tcjson').value = JSON.stringify(TC_EXAMPLE, null, 2);
+  try {
+    const me = await (await req('/auth/me')).json();
+    $('who').textContent = me.email + ' · ' + me.role; $('who').title = me.email;
+    $('avatar').textContent = (me.email[0] || '?').toUpperCase();
+  } catch (e) { if (e.status !== 401) toastErr(e); return; }
+  await loadRuns();
+  clearInterval(S.timer); S.timer = setInterval(() => { if (!document.hidden) loadRuns(); }, POLL_MS);
+}
+
+/* ---------- liste, filtres, stats ---------- */
+async function loadRuns() {
+  const seq = ++S.seq;
+  const p = new URLSearchParams({ limit: String(Math.min(S.loaded, MAX_LOAD)), offset: '0' });
+  if (S.status) p.set('status', S.status);
+  if (S.q) p.set('q', S.q);
+  try {
+    const [r, st] = await Promise.all([req('/runs?' + p), req('/runs/stats')]);
+    const runs = await r.json(), stats = await st.json();
+    if (seq !== S.seq) return;                       // réponse périmée (filtre changé entre-temps)
+    S.total = parseInt(r.headers.get('X-Total-Count') || String(runs.length), 10);
+    S.runs = runs; S.stats = stats; $('netbar').hidden = true;
+    renderStats(); renderRuns(); tickDetail();
+  } catch (e) { if (e.status === 0) $('netbar').hidden = false; }
+}
+function renderStats() {
+  const s = S.stats; if (!s) return;
+  const b = s.by_status || {};
+  const card = (v, l, c) => '<div class="stat"><b' + (c ? ' style="color:var(--' + c + ')"' : '') + '>' + h(v) + '</b><small>' + h(l) + '</small></div>';
+  $('stats').innerHTML = card(s.total, 'Total') + card(b.passed || 0, 'Réussis', 'ok') +
+    card((b.failed || 0) + (b.error || 0), 'Échecs', 'fail') +
+    card(s.pass_rate == null ? '—' : s.pass_rate + ' %', 'Taux de réussite') +
+    card(s.avg_duration_s == null ? '—' : fmtDur(s.avg_duration_s), 'Durée moyenne') +
+    card(s.last_7_days, '7 derniers jours');
+}
+function renderRuns() {
+  const el = $('runs');
+  el.innerHTML = S.runs.length ? S.runs.map(r => {
+    const d = elapsed(r);
+    return '<li><button type="button" class="runitem st-' + cls(r.status) + '" data-act="open" data-id="' + h(r.id) + '"' +
+      (r.id === S.id ? ' aria-current="true"' : '') + '><span class="meta">' + badge(r.status) +
+      '<code class="mut2">' + h(r.id.slice(0, 8)) + '</code><span class="when">' + h(ago(r.created_at)) +
+      (d != null ? ' · ' + h(fmtDur(d)) : '') + '</span></span><span class="p">' + h(r.prompt) + '</span></button></li>';
+  }).join('') : '<li class="empty" style="padding:22px">' + (S.q || S.status ? 'Aucun run ne correspond à ces filtres.' : 'Aucun run pour le moment.') + '</li>';
+  const more = S.runs.length < S.total;
+  $('listfoot').innerHTML = '<span>' + h(S.runs.length) + ' sur ' + h(S.total) + '</span>' +
+    (more ? (S.loaded >= MAX_LOAD ? '<span>Affinez la recherche pour en voir plus.</span>'
+      : '<button type="button" class="ghost sm" data-act="more">Charger plus</button>') : '');
+}
+let searchTimer = null;
+function onFilter() {
+  S.q = $('search').value.trim(); S.status = $('fstatus').value; S.loaded = PAGE;
+  clearTimeout(searchTimer); searchTimer = setTimeout(loadRuns, 250);
+}
+
+/* ---------- création ---------- */
+function setMode(m) {
+  S.mode = m;
+  $('mode-nl').setAttribute('aria-pressed', String(m === 'nl'));
+  $('mode-tc').setAttribute('aria-pressed', String(m === 'tc'));
+  $('pane-nl').hidden = m !== 'nl'; $('pane-tc').hidden = m !== 'tc';
+}
+async function createRun() {
+  const btn = $('launch'); if (btn.disabled) return;
+  let path, body; const auto = $('auto').checked;
+  if (S.mode === 'tc') {
+    let tc;
+    try { tc = JSON.parse($('tcjson').value); }
+    catch (e) { toast('Le JSON du cas de test est invalide.', 'Vérifiez les accolades, les virgules et les guillemets.'); return; }
+    if (!tc || typeof tc !== 'object' || Array.isArray(tc)) { toast('Le cas de test doit être un objet JSON.', 'Reprenez l’exemple fourni.'); return; }
+    path = '/runs/testcases'; body = Object.assign({}, tc, { auto_approve: auto });
+  } else {
+    const prompt = $('prompt').value.trim();
+    if (prompt.length < 3) { toast('Décrivez le test à réaliser.', 'Au moins 3 caractères sont nécessaires.'); $('prompt').focus(); return; }
+    path = '/runs'; body = { prompt, auto_approve: auto };
+  }
+  btn.disabled = true;
+  try {
+    const r = await (await req(path, { method: 'POST', body: JSON.stringify(body) })).json();
+    if (S.mode === 'nl') $('prompt').value = '';
+    $('search').value = ''; $('fstatus').value = ''; S.q = ''; S.status = ''; S.loaded = PAGE;
+    toast('Test lancé.', 'Il apparaît dans la liste et s’exécute dès qu’un worker est disponible.', 'ok');
+    await loadRuns(); openRun(r.id);
+  } catch (e) { toastErr(e, S.mode === 'tc' ? 'testcase' : 'create'); }
+  finally { btn.disabled = false; }
+}
+
+/* ---------- détail d'un run ---------- */
+function openRun(id) {
+  S.id = id; S.tab = 'timeline'; S.live = []; S.sig = ''; S.detail = null; S.report = null;
+  renderRuns();
+  if (S.ws) S.ws.close();
+  try {
+    const proto = API.startsWith('https') ? 'wss' : 'ws';
+    S.ws = new WebSocket(proto + '://' + location.host + '/ws/runs/' + encodeURIComponent(id) + '?token=' + encodeURIComponent(S.token));
+    S.ws.onmessage = m => {
+      let ev; try { ev = JSON.parse(m.data); } catch (e) { return; }
+      S.live.push(ev); if (S.live.length > 200) S.live.shift();
+      if (S.id === id) { renderLive(); if (['status', 'verdict', 'verify', 'autofix'].includes(ev.event)) { loadRun(id); loadRuns(); } }
+    };
+  } catch (e) { S.ws = null; }
+  loadRun(id, true);
+  if (window.innerWidth <= 900) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function loadRun(id, force) {
+  try {
+    const r = await (await req('/runs/' + encodeURIComponent(id))).json();
+    if (S.id !== id) return;
+    S.detail = r;
+    const sig = JSON.stringify(r);
+    if (force || sig !== S.sig) { S.sig = sig; renderDetail(); }
+  } catch (e) {
+    if (e.status === 404 && S.id === id) { S.id = null; S.detail = null; showEmptyDetail(); loadRuns(); }
+    if (e.status !== 401) toastErr(e);
+  }
+}
+function showEmptyDetail() {
+  $('detail').innerHTML = '<div class="empty"><div class="big" aria-hidden="true">🧪</div>Sélectionnez un run à gauche, ou générez un nouveau test.</div>';
+}
+function tickDetail() {
+  const r = S.detail; if (!r || S.id !== r.id) return;
+  const row = S.runs.find(x => x.id === r.id);
+  if (row && row.status !== r.status) loadRun(r.id);
+  const el = $('elapsed');
+  if (el && r.status === 'running' && r.started_at) el.textContent = fmtDur((Date.now() - new Date(r.started_at)) / 1000);
+}
+function mediaUrl(id, p) { return API + '/runs/' + encodeURIComponent(id) + p + '?token=' + encodeURIComponent(S.token); }   // <img>/<video> ne peuvent pas envoyer d'en-tête
+const TABS = [['timeline', 'Timeline'], ['findings', 'Anomalies'], ['video', 'Vidéo'], ['report', 'Rapport'], ['automation', 'Test généré']];
+
+function emptyTimeline(st) {
+  if (st === 'queued') return '<div class="empty"><div class="big" aria-hidden="true">⏳</div>En attente d’un worker…</div>';
+  if (st === 'running') return '<div class="empty"><div class="big" aria-hidden="true">⚙️</div>Exécution en cours…</div>';
+  return '<div class="empty"><div class="big" aria-hidden="true">∅</div>Aucune étape enregistrée pour ce run.</div>';
+}
+function stepHtml(id, s) {
+  const n = (s.idx || 0) + 1;
+  const obs = s.observation ? (s.status === 'error'
+    ? '<details><summary>Cette étape a rencontré un problème — voir les détails techniques</summary><pre class="obs">' + h(s.observation) + '</pre></details>'
+    : '<pre class="obs">' + h(s.observation) + '</pre>') : '';
+  const shot = s.screenshot ? '<button type="button" class="thumbbtn" data-act="zoom" data-src="' + h(mediaUrl(id, '/steps/' + s.idx + '/image')) +
+    '" aria-label="Agrandir la capture de l’étape ' + n + '"><img loading="lazy" alt="Capture de l’étape ' + n + '" src="' + h(mediaUrl(id, '/steps/' + s.idx + '/image')) + '"/></button>' : '';
+  return '<div class="step"><div class="hd"><span class="n">#' + n + '</span>' + badge(s.status) + '<span class="act">' + h(s.action) +
+    '</span><span class="dt">' + h(s.detail) + '</span></div>' + obs + shot + '</div>';
+}
+function renderDetail() {
+  const r = S.detail; if (!r) return;
+  const id = r.id, steps = r.steps || [], finds = r.findings || [], st = r.status;
+  let body = '';
+  if (S.tab === 'timeline') body = steps.length ? steps.map(s => stepHtml(id, s)).join('') : emptyTimeline(st);
+  else if (S.tab === 'findings') body = finds.length ? finds.map(f =>
+    '<div class="finding f-' + cls(f.severity) + '"><b>' + h(f.severity === 'high' ? 'Critique' : f.severity === 'warning' ? 'Avertissement' : f.severity) +
+    '</b> · ' + h(f.type) + ' <span class="muted">(étape ' + h((f.step_idx || 0) + 1) + ')</span><div style="margin-top:4px">' + h(f.message) + '</div></div>').join('')
+    : '<div class="empty"><div class="big" aria-hidden="true">✓</div>Aucun problème détecté.</div>';
+  else if (S.tab === 'video') body = r.video_path
+    ? '<video controls preload="none" src="' + h(mediaUrl(id, '/video')) + '" style="max-height:70vh"></video><div class="mut2" style="font-size:12px;margin-top:8px">Rejoue la session navigateur enregistrée.</div>'
+    : '<div class="empty"><div class="big" aria-hidden="true">🎬</div>Pas de vidéo pour ce run.</div>';
+  else if (S.tab === 'report') body = '<div id="reportbox"><div class="empty">Chargement du rapport…</div></div>';
+  else if (S.tab === 'automation') body = '<div id="autobox"><div class="empty">Chargement…</div></div>';
+
+  const active = isActive(st);
+  const actions =
+    (active ? '<button type="button" class="danger sm" data-act="cancel"' + (r.cancel_requested ? ' disabled' : '') + '>' + (r.cancel_requested ? 'Annulation en cours…' : 'Annuler') + '</button>' : '') +
+    (!r.approved && !active ? '<button type="button" class="sm" data-act="approve">Approuver et relancer</button>' : '') +
+    (!active ? '<button type="button" class="ghost sm" data-act="rerun">Relancer</button>' : '') +
+    '<button type="button" class="ghost sm" data-act="export">Exporter le rapport</button>' +
+    (st !== 'running' ? '<button type="button" class="danger sm" data-act="delete">Supprimer</button>' : '');
+
+  let notice = '';
+  if (st === 'error') notice = '<div class="notice"><b>Le run a rencontré un problème technique.</b> Relancez-le ; si cela se reproduit, vérifiez que le site testé est accessible.' +
+    (r.verdict ? '<details><summary>Détails techniques</summary><pre class="obs">' + h(r.verdict) + '</pre></details>' : '') + '</div>';
+  else if (st === 'cancelled') notice = '<div class="notice info">Ce run a été annulé. Vous pouvez le relancer ou le supprimer.</div>';
+  else if (r.cancel_requested && st === 'running') notice = '<div class="notice info">Annulation demandée : le run s’arrêtera après l’étape en cours.</div>';
+  const verdict = r.verdict && st !== 'error' ? '<div class="verdict">' + h(verdictFr(r.verdict)) + '</div>' : '';
+
+  const dur = r.duration_s != null ? fmtDur(r.duration_s) : (st === 'running' && r.started_at ? '<span id="elapsed">' + h(fmtDur((Date.now() - new Date(r.started_at)) / 1000)) + '</span>' : '—');
+  const live = S.live.length ? '<div style="margin-top:14px"><div class="mut2" style="font-size:11.5px;font-weight:700;margin-bottom:5px">FLUX LIVE</div><div class="live" id="live" aria-label="Flux live"></div></div>' : '';
+  const tabsHtml = TABS.map(t => '<button type="button" role="tab" class="tab" id="tab-' + t[0] + '" data-act="tab" data-tab="' + t[0] + '" aria-selected="' +
+    (S.tab === t[0]) + '" tabindex="' + (S.tab === t[0] ? 0 : -1) + '">' + h(t[1]) + (t[0] === 'findings' && finds.length ? ' (' + finds.length + ')' : '') + '</button>').join('');
+
+  $('detail').innerHTML =
+    '<div class="dhead">' + badge(st) + '<h2 class="title">' + h(r.prompt) + '</h2></div>' +
+    '<p class="metaline">ID <code>' + h(id.slice(0, 8)) + '</code> · Créé ' + h(fmtDate(r.created_at)) + ' · Démarré ' + h(fmtDate(r.started_at)) +
+    (r.finished_at ? ' · Terminé ' + h(fmtDate(r.finished_at)) : '') + '</p>' + verdict + notice +
+    '<div class="kpi"><div><b>' + steps.length + '</b><small>Étapes</small></div><div><b>' + finds.length + '</b><small>Anomalies</small></div>' +
+    '<div><b>' + dur + '</b><small>Durée</small></div><div><b>' + (r.approved ? 'Oui' : 'Non') + '</b><small>Approuvé</small></div></div>' +
+    '<div class="hd-actions">' + actions + '</div>' + live +
+    '<div class="tabs" role="tablist" aria-label="Sections du run">' + tabsHtml + '</div><div id="tabbody" role="tabpanel" aria-labelledby="tab-' + h(S.tab) + '">' + body + '</div>';
   renderLive();
-  if(tab==='automation') loadAutomation(id, r);
+  if (S.tab === 'automation') loadAutomation(id, r);
+  if (S.tab === 'report') loadReport(id, r);
 }
-async function loadAutomation(id, r){
-  const box=document.getElementById('autobox'); if(!box) return;
-  const vs = r.verify_status||'';
-  let match='';
-  if(vs==='passed'||vs==='failed'){ match = (vs===r.status) ? '<span class="match-ok">✓ MATCH — le test généré reproduit le run (agent='+r.status+', test='+vs+')</span>' : '<span class="match-div">⚠ DIVERGENT (agent='+r.status+', test='+vs+')</span>'; }
-  const vlabel = vs==='running'?'⏳ Exécution du test généré…':'▸ Exécuter & vérifier le test généré';
-  const matchbar = '<div class="matchbar"><button class="sm" onclick="verifyRun(\''+id+'\')" '+(vs==='running'?'disabled':'')+'>'+vlabel+'</button>'+(vs?badge(vs)+' '+match:'<span class="muted">Lance le test Playwright généré et compare son verdict à celui de l\'agent.</span>')+'</div>';
-  try{
-    const data = await (await api('/runs/'+id+'/automation?token='+encodeURIComponent(token))).json();
-    if(!data.files || !data.files.length){ box.innerHTML=matchbar+'<div class="empty">Aucun test généré pour ce run.</div>'; return; }
-    const zipUrl = API+'/runs/'+id+'/automation.zip?token='+encodeURIComponent(token);
-    let html = matchbar + '<div style="margin-bottom:6px"><a href="'+zipUrl+'"><button class="sm">⬇ Télécharger le projet Playwright (.zip)</button></a> <span class="mut2" style="font-size:12px">'+data.files.length+' fichiers · npm install && npx playwright test</span></div>';
-    const order={'.spec.ts':1,'.feature':2}; 
-    data.files.sort(function(a,b){return (order[dotext(a.path)]||9)-(order[dotext(b.path)]||9);});
-    data.files.forEach(function(f){
-      const ext=dotext(f.path); let pill='',cls='pill-cfg';
-      if(ext==='.spec.ts'){pill='Playwright';cls='pill-pw';} else if(ext==='.feature'){pill='Gherkin / BDD';cls='pill-bdd';}
-      html += '<div class="filehdr"><span class="fn">'+h(f.path)+'</span>'+(pill?'<span class="pill '+cls+'">'+pill+'</span>':'')+'</div><pre class="obs" style="max-height:340px">'+h(f.content)+'</pre>';
+function renderLive() {
+  const el = $('live'); if (!el) return;
+  el.innerHTML = S.live.map(e => '<div class="ev">' + h(JSON.stringify(e)) + '</div>').join('');
+  el.scrollTop = el.scrollHeight;
+}
+function setTab(t) { S.tab = t; renderDetail(); const b = $('tab-' + t); if (b && document.activeElement !== b) b.focus(); }
+
+async function loadReport(id, r) {
+  const box = $('reportbox'); if (!box) return;
+  try {
+    const key = id + '|' + r.status + '|' + (r.steps || []).length;
+    if (!S.report || S.report.key !== key) S.report = { key, text: await (await req('/runs/' + encodeURIComponent(id) + '/report?format=md')).text() };
+    if (S.id !== id || !$('reportbox')) return;
+    $('reportbox').innerHTML = '<div style="margin-bottom:10px"><button type="button" class="ghost sm" data-act="dlmd">Télécharger en Markdown (.md)</button></div><pre class="obs" style="max-height:none">' + h(S.report.text) + '</pre>';
+  } catch (e) { box.innerHTML = '<div class="empty">Le rapport n’a pas pu être chargé. Réessayez dans un instant.</div>'; }
+}
+async function loadAutomation(id, r) {
+  const box = $('autobox'); if (!box) return;
+  const vs = r.verify_status || '';
+  let match = '';
+  if (vs === 'passed' || vs === 'failed') match = (vs === r.status)
+    ? '<span class="match-ok">✓ Concordant — le test généré reproduit le run (agent : ' + h(STATUS_FR[r.status] || r.status) + ', test : ' + h(STATUS_FR[vs] || vs) + ')</span>'
+    : '<span class="match-div">⚠ Divergent (agent : ' + h(STATUS_FR[r.status] || r.status) + ', test : ' + h(STATUS_FR[vs] || vs) + ')</span>';
+  const matchbar = '<div class="matchbar"><button type="button" class="sm" data-act="verify"' + (vs === 'running' ? ' disabled' : '') + '>' +
+    (vs === 'running' ? '⏳ Exécution du test généré…' : '▸ Exécuter et vérifier le test généré') + '</button>' +
+    (vs ? badge(vs) + ' ' + match : '<span class="muted">Lance le test Playwright généré et compare son verdict à celui de l’agent.</span>') + '</div>';
+  try {
+    const data = await (await req('/runs/' + encodeURIComponent(id) + '/automation')).json();
+    if (S.id !== id || !$('autobox')) return;
+    if (!data.files || !data.files.length) { $('autobox').innerHTML = matchbar + '<div class="empty">Aucun test généré pour ce run.</div>'; return; }
+    const extOf = p => { const i = p.indexOf('.'); return i < 0 ? '' : p.slice(i); };
+    const order = { '.spec.ts': 1, '.feature': 2 };
+    data.files.sort((a, b) => (order[extOf(a.path)] || 9) - (order[extOf(b.path)] || 9));
+    let out = matchbar + '<div style="margin-bottom:6px"><button type="button" class="ghost sm" data-act="zip">Télécharger le projet Playwright (.zip)</button> <span class="mut2" style="font-size:12px">' +
+      h(data.files.length) + ' fichiers · npm install &amp;&amp; npx playwright test</span></div>';
+    data.files.forEach(f => {
+      const ext = extOf(f.path);
+      const pill = ext === '.spec.ts' ? '<span class="pill pill-pw">Playwright</span>' : ext === '.feature' ? '<span class="pill pill-bdd">Gherkin / BDD</span>' : '';
+      out += '<div class="filehdr"><span class="fn">' + h(f.path) + '</span>' + pill + '</div><pre class="obs" style="max-height:340px">' + h(f.content) + '</pre>';
     });
-    box.innerHTML = html;
-  }catch(e){ box.innerHTML=matchbar+'<div class="empty">Erreur de chargement.</div>'; }
+    $('autobox').innerHTML = out;
+  } catch (e) { if ($('autobox')) $('autobox').innerHTML = matchbar + '<div class="empty">Le test généré n’a pas pu être chargé. Réessayez dans un instant.</div>'; }
 }
-function dotext(p){ const i=p.indexOf('.'); return i<0?'':p.slice(i); }
-async function verifyRun(id){ try{ await api('/runs/'+id+'/verify',{method:'POST'}); }catch(e){} loadRun(id); }
-function setTab(t){ tab=t; loadRun(currentId); }
-function renderLive(){ const el=document.getElementById('live'); if(!el)return; el.innerHTML=liveEvents.map(function(e){return '<div class="ev">'+h(JSON.stringify(e))+'</div>';}).join(''); el.scrollTop=el.scrollHeight; }
-async function approve(id){ await api('/runs/'+id+'/approve',{method:'POST'}); liveEvents=[]; loadRun(id); }
-function zoom(src){ document.getElementById('lbimg').src=src; document.getElementById('lightbox').style.display='flex'; }
-function reportMd(r){
-  let m='# Rapport de test\n\n'+r.prompt+'\n\nStatut: '+r.status+'\nVerdict: '+(r.verdict||'-')+'\n\n## Etapes\n';
-  (r.steps||[]).forEach(function(s){ m+='\n'+(s.idx+1)+'. ['+s.status+'] '+s.action+' - '+s.detail+'\n'; });
-  m+='\n## Anomalies\n'; (r.findings||[]).forEach(function(f){ m+='- ('+f.severity+') '+f.type+' @etape '+f.step_idx+': '+f.message+'\n'; });
-  return m;
+
+/* ---------- actions sur un run ---------- */
+async function act(el, fn, ctx) {
+  if (el) el.disabled = true;
+  try { await fn(); } catch (e) { if (e.status !== 401) toastErr(e, ctx); }
+  finally { if (el && el.isConnected) el.disabled = false; }
 }
-function dlReport(){ const b=new Blob([window._report||''],{type:'text/markdown'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='autonoma-report.md'; a.click(); }
-if(token) showApp();
+function saveBlob(blob, name) {
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}
+function confirmDialog(title, text, okLabel) {
+  return new Promise(res => {
+    const d = $('confirm');
+    $('confirmTitle').textContent = title; $('confirmText').textContent = text; $('confirmOk').textContent = okLabel;
+    if (typeof d.showModal !== 'function') { res(window.confirm(title + '\n' + text)); return; }
+    d.returnValue = ''; d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true }); d.showModal();
+  });
+}
+const ACTIONS = {
+  theme: toggleTheme,
+  register: () => auth('register'),
+  logout: () => logout(),
+  mode: el => setMode(el.dataset.mode),
+  example: el => { setMode('nl'); $('prompt').value = EXAMPLES[+el.dataset.i] || ''; $('prompt').focus(); },
+  create: createRun,
+  more: () => { S.loaded = Math.min(S.loaded + PAGE, MAX_LOAD); loadRuns(); },
+  open: el => openRun(el.dataset.id),
+  tab: el => setTab(el.dataset.tab),
+  zoom: el => { $('lbimg').src = el.dataset.src; $('lightbox').showModal(); },
+  cancel: el => act(el, async () => {
+    const r = await (await req('/runs/' + encodeURIComponent(S.id) + '/cancel', { method: 'POST' })).json();
+    toast(r.status === 'cancelled' ? 'Run annulé.' : 'Annulation demandée.', r.status === 'cancelled' ? '' : 'Le run s’arrêtera après l’étape en cours.', 'info');
+    await loadRun(S.id, true); loadRuns();
+  }, 'cancel'),
+  approve: el => act(el, async () => { await req('/runs/' + encodeURIComponent(S.id) + '/approve', { method: 'POST' }); S.live = []; await loadRun(S.id, true); loadRuns(); }),
+  rerun: el => act(el, async () => {
+    const r = await (await req('/runs/' + encodeURIComponent(S.id) + '/rerun', { method: 'POST' })).json();
+    toast('Nouveau run lancé.', 'Une copie de ce test vient d’être mise en file d’attente.', 'ok');
+    await loadRuns(); openRun(r.id);
+  }),
+  delete: async el => {
+    const id = S.id;
+    if (!await confirmDialog('Supprimer ce run ?', 'Le run, ses étapes, anomalies et captures seront définitivement supprimés.', 'Supprimer')) return;
+    await act(el, async () => {
+      await req('/runs/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (S.ws) { S.ws.close(); S.ws = null; }
+      S.id = null; S.detail = null; S.sig = ''; showEmptyDetail();
+      toast('Run supprimé.', '', 'ok'); await loadRuns();
+    }, 'delete');
+  },
+  export: el => act(el, async () => {
+    const id = S.id, w = window.open('about:blank', '_blank');
+    if (w) w.opener = null;
+    try {
+      const html = await (await req('/runs/' + encodeURIComponent(id) + '/report?format=html')).text();
+      const blob = new Blob([html], { type: 'text/html' }), u = URL.createObjectURL(blob);
+      if (w) w.location.href = u;
+      else { saveBlob(blob, 'autonoma-' + id.slice(0, 8) + '.html'); toast('Rapport téléchargé.', 'Votre navigateur a bloqué l’ouverture d’une nouvelle fenêtre.', 'info'); }
+      setTimeout(() => URL.revokeObjectURL(u), 120000);
+    } catch (e) { if (w) w.close(); throw e; }
+  }, 'report'),
+  dlmd: el => act(el, async () => {
+    const id = S.id, text = await (await req('/runs/' + encodeURIComponent(id) + '/report?format=md')).text();
+    saveBlob(new Blob([text], { type: 'text/markdown' }), 'autonoma-' + id.slice(0, 8) + '.md');
+  }, 'report'),
+  zip: el => act(el, async () => {
+    const id = S.id, r = await req('/runs/' + encodeURIComponent(id) + '/automation.zip');
+    saveBlob(await r.blob(), 'autonoma-' + id.slice(0, 8) + '-playwright.zip');
+  }),
+  verify: el => act(el, async () => { await req('/runs/' + encodeURIComponent(S.id) + '/verify', { method: 'POST' }); await loadRun(S.id, true); })
+};
+
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const fn = ACTIONS[el.dataset.act]; if (fn) fn(el);
+});
+document.addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter' && (ev.target.id === 'prompt' || ev.target.id === 'tcjson')) { ev.preventDefault(); createRun(); return; }
+  if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && ev.target.getAttribute && ev.target.getAttribute('role') === 'tab') {
+    const i = TABS.findIndex(t => t[0] === S.tab), n = TABS.length;
+    setTab(TABS[(i + (ev.key === 'ArrowRight' ? 1 : n - 1)) % n][0]);
+  }
+});
+$('lightbox').addEventListener('click', () => $('lightbox').close());
+$('loginForm').addEventListener('submit', ev => { ev.preventDefault(); auth('login'); });
+$('search').addEventListener('input', onFilter);
+$('fstatus').addEventListener('change', onFilter);
+if (S.token) showApp();
 </script>
 </body>
 </html>

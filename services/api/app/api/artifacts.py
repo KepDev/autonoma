@@ -8,7 +8,7 @@ import io
 import os
 import zipfile
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy import select
 
@@ -20,7 +20,13 @@ from app.models import Run, RunStep, User
 router = APIRouter(prefix="/runs", tags=["artifacts"])
 
 
-async def _run_for_token(run_id: str, token: str) -> Run:
+async def _run_for_token(run_id: str, token: str, request: Request | None = None) -> Run:
+    # Media tags can't send headers, so `?token=` is accepted; API clients may
+    # instead send the usual `Authorization: Bearer` header (keeps it out of URLs).
+    if not token and request is not None:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            token = auth[7:].strip()
     user_id = decode_token(token)
     if user_id is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
@@ -58,14 +64,14 @@ def _serve(ref: str | None):
 
 
 @router.get("/{run_id}/video")
-async def run_video(run_id: str, token: str = Query("")):
-    run = await _run_for_token(run_id, token)
+async def run_video(run_id: str, request: Request, token: str = Query("")):
+    run = await _run_for_token(run_id, token, request)
     return _serve(run.video_path)
 
 
 @router.get("/{run_id}/steps/{idx}/image")
-async def step_image(run_id: str, idx: int, token: str = Query("")):
-    await _run_for_token(run_id, token)
+async def step_image(run_id: str, idx: int, request: Request, token: str = Query("")):
+    await _run_for_token(run_id, token, request)
     async with SessionLocal() as db:
         step = (await db.execute(
             select(RunStep).where(RunStep.run_id == run_id, RunStep.idx == idx)
@@ -78,9 +84,9 @@ def _pw_dir(run_id: str) -> str:
 
 
 @router.get("/{run_id}/automation")
-async def automation(run_id: str, token: str = Query("")):
+async def automation(run_id: str, request: Request, token: str = Query("")):
     """Preview the generated Playwright project (files + contents)."""
-    await _run_for_token(run_id, token)
+    await _run_for_token(run_id, token, request)
     base = _pw_dir(run_id)
     files = []
     _skip = {"node_modules", "test-results", "playwright-report", ".cache"}
@@ -102,9 +108,9 @@ async def automation(run_id: str, token: str = Query("")):
 
 
 @router.get("/{run_id}/automation.zip")
-async def automation_zip(run_id: str, token: str = Query("")):
+async def automation_zip(run_id: str, request: Request, token: str = Query("")):
     """Download the generated Playwright project as a zip."""
-    await _run_for_token(run_id, token)
+    await _run_for_token(run_id, token, request)
     base = _pw_dir(run_id)
     if not os.path.isdir(base):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No automation generated")

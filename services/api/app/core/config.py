@@ -10,6 +10,16 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-prod"
     jwt_expire_minutes: int = 1440
 
+    # Comma-separated allowed CORS origins; "*" keeps the historical open behaviour.
+    # "production" makes the API refuse to start with insecure defaults.
+    app_env: str = "development"
+    password_min_length: int = 8
+    cors_origins: str = "*"
+    # Max /auth/login + /auth/register attempts per IP per minute (0 disables).
+    auth_rate_limit_per_min: int = 10
+    # Trust the last X-Forwarded-For hop (set only behind a reverse proxy).
+    trust_proxy_headers: bool = False
+
     llm_provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:1.7b"

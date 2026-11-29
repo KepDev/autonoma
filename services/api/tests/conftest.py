@@ -11,6 +11,8 @@ if os.path.exists(_DB):
     os.remove(_DB)
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + _DB.replace("\\", "/")
 os.environ.setdefault("JWT_SECRET", "test-secret")
+os.environ["AUTH_RATE_LIMIT_PER_MIN"] = "0"   # tests register many users from one IP
+os.environ["PASSWORD_MIN_LENGTH"] = "1"       # legacy fixtures use short passwords
 
 import pytest_asyncio  # noqa: E402
 import app.api.runs as runs_mod  # noqa: E402

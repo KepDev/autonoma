@@ -65,3 +65,16 @@ async def test_get_run_shape_and_actions(client):
 
 async def test_media_endpoint_bad_token(client):
     assert (await client.get("/runs/nope/video?token=bad")).status_code == 401
+
+
+async def test_automation_accepts_bearer_header_and_scopes(client):
+    ta = await _register(client, "autoh@test.com")
+    Ha = {"Authorization": f"Bearer {ta}"}
+    rid = (await client.post("/runs", headers=Ha, json={"prompt": "task"})).json()["id"]
+    r = await client.get(f"/runs/{rid}/automation", headers=Ha)          # header instead of ?token=
+    assert r.status_code == 200 and r.json() == {"files": []}
+    r = await client.get(f"/runs/{rid}/automation?token={ta}")           # legacy query token still works
+    assert r.status_code == 200
+    assert (await client.get(f"/runs/{rid}/automation")).status_code == 401
+    tb = await _register(client, "autoh2@test.com")
+    assert (await client.get(f"/runs/{rid}/automation", headers={"Authorization": f"Bearer {tb}"})).status_code == 404

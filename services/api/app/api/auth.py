@@ -4,8 +4,10 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user
+from app.core.ratelimit import auth_rate_limit
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import Organization, User
 
@@ -37,8 +39,11 @@ class MeOut(BaseModel):
     org_id: str | None = None
 
 
-@router.post("/register", response_model=TokenOut)
+@router.post("/register", response_model=TokenOut, dependencies=[Depends(auth_rate_limit)])
 async def register(body: RegisterBody, db: AsyncSession = Depends(get_db)) -> TokenOut:
+    if len(body.password) < settings.password_min_length:
+        raise HTTPException(422,
+                            f"Password must be at least {settings.password_min_length} characters")
     existing = (await db.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
@@ -52,7 +57,7 @@ async def register(body: RegisterBody, db: AsyncSession = Depends(get_db)) -> To
     return TokenOut(access_token=create_access_token(user.id))
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/login", response_model=TokenOut, dependencies=[Depends(auth_rate_limit)])
 async def login(body: LoginBody, db: AsyncSession = Depends(get_db)) -> TokenOut:
     user = (await db.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     if user is None or not verify_password(body.password, user.hashed_password):

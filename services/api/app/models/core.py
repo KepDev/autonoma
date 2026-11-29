@@ -47,7 +47,7 @@ class Run(Base):
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     spec_steps: Mapped[str | None] = mapped_column(Text, nullable=True)  # structured test case (JSON)
-    status: Mapped[str] = mapped_column(String, default="queued")   # queued|running|passed|failed|error
+    status: Mapped[str] = mapped_column(String, default="queued")   # queued|running|passed|failed|error|cancelled
     verdict: Mapped[str | None] = mapped_column(Text, nullable=True)
     video_path: Mapped[str | None] = mapped_column(String, nullable=True)
     approved: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -58,6 +58,9 @@ class Run(Base):
     autofix_attempts: Mapped[int] = mapped_column(Integer, default=0)
     model: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     steps: Mapped[list["RunStep"]] = relationship(back_populates="run", cascade="all, delete-orphan")
 
 
