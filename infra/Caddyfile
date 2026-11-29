@@ -1,0 +1,8 @@
+# Automatic HTTPS (Let's Encrypt) for Autonoma's API.
+# Set AUTONOMA_DOMAIN (e.g. autonoma.example.com) in .env — Caddy provisions and
+# renews the TLS certificate for it on its own. reverse_proxy transparently
+# upgrades WebSocket connections (the live /ws/runs stream).
+{$AUTONOMA_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8000
+}

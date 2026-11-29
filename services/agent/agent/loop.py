@@ -381,6 +381,7 @@ class AgentLoop:
         await browser.start(headless=True, video_dir=artifacts_dir)
         results: list[StepResult] = []
         history: list[dict] = []
+
         try:
             # Intent-first: navigate, read the REAL form, and generate clean,
             # correctly-ordered steps with stable selectors. This is deterministic

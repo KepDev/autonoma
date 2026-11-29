@@ -104,6 +104,7 @@ async def _owned_run(run_id: str, db: AsyncSession, user: User) -> Run:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
     if run.user_id == user.id:
         return run
+    # An admin may see runs of users in their OWN org - never across orgs.
     if user.role == "admin" and run.user_id is not None:
         owner = await db.get(User, run.user_id)
         if owner is not None and owner.org_id == user.org_id and user.org_id is not None:

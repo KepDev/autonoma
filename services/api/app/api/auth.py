@@ -41,6 +41,8 @@ class MeOut(BaseModel):
 
 @router.post("/register", response_model=TokenOut, dependencies=[Depends(auth_rate_limit)])
 async def register(body: RegisterBody, db: AsyncSession = Depends(get_db)) -> TokenOut:
+    if not settings.allow_registration:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is disabled")
     if len(body.password) < settings.password_min_length:
         raise HTTPException(422,
                             f"Password must be at least {settings.password_min_length} characters")
