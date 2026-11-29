@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autonoma-qa"
-version = "0.5.0"
+version = "0.5.1"
 description = "Autonomous QA agent: run web test goals with or without an LLM, get verdicts, evidence and findings."
 readme = "README.md"
 requires-python = ">=3.10"
