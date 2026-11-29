@@ -1,8 +1,8 @@
 """Standalone Autonoma: run one goal or one test case directly, with NO server,
 database, Redis or Docker. Works with or without an LLM.
 
-  python -m agent.cli "Go to https://example.com and verify the page contains Example Domain"
-  python -m agent.cli --case login.json --report report.html --fail-on medium
+  python -m autonoma.cli "Go to https://example.com and verify the page contains Example Domain"
+  python -m autonoma.cli --case login.json --report report.html --fail-on medium
 
 Exit codes: 0 passed (no finding at/above --fail-on) | 1 failed | 2 usage error | 130 cancelled
 """
@@ -16,9 +16,9 @@ import os
 import sys
 import tempfile
 
-from agent.generator import from_structured
-from agent.loop import AgentLoop, RunResult
-from agent.providers import get_provider
+from autonoma.generator import from_structured
+from autonoma.loop import AgentLoop, RunResult
+from autonoma.providers import get_provider
 
 SEVERITY = {"low": 0, "warning": 1, "medium": 2, "high": 3}
 

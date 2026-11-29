@@ -14,4 +14,4 @@ COPY --from=nodesrc /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 COPY . .
-CMD ["python", "-m", "agent.worker"]
+CMD ["python", "-m", "autonoma.worker"]

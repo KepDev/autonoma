@@ -50,7 +50,7 @@ def _serve(ref: str | None):
     if ref.startswith("s3://"):
         # Presign for S3/R2-backed storage (best effort; local is the default).
         try:
-            from agent.storage import get_storage  # type: ignore
+            from autonoma.storage import get_storage  # type: ignore
             return RedirectResponse(get_storage().url(ref))
         except Exception:
             raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "S3 serving unavailable")

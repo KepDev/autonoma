@@ -11,8 +11,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent import loop as loop_mod  # noqa: E402
-from agent.loop import CANCEL_VERDICT, AgentLoop, RunResult  # noqa: E402
+from autonoma import loop as loop_mod  # noqa: E402
+from autonoma.loop import CANCEL_VERDICT, AgentLoop, RunResult  # noqa: E402
 
 
 class FakeBrowser:
@@ -140,7 +140,7 @@ def test_failing_poller_does_not_kill_the_run():
 
 @pytest.fixture
 def worker(monkeypatch):
-    """Import agent.worker with asyncpg stubbed (not installed in the test env)."""
+    """Import autonoma.worker with asyncpg stubbed (not installed in the test env)."""
     if "asyncpg" not in sys.modules:
         try:
             import asyncpg  # noqa: F401
@@ -149,9 +149,9 @@ def worker(monkeypatch):
             fake.Connection = object
             fake.Record = dict
             monkeypatch.setitem(sys.modules, "asyncpg", fake)
-    sys.modules.pop("agent.db", None)
-    sys.modules.pop("agent.worker", None)
-    import agent.worker as w
+    sys.modules.pop("autonoma.db", None)
+    sys.modules.pop("autonoma.worker", None)
+    import autonoma.worker as w
     return w
 
 

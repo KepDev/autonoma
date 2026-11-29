@@ -1,6 +1,6 @@
 """OpenAI-compatible provider (OpenAI, or Azure/OpenRouter/vLLM via OPENAI_BASE_URL)."""
-from agent.config import config
-from agent.providers.http import post_json
+from autonoma.config import config
+from autonoma.providers.http import post_json
 
 
 class OpenAIProvider:

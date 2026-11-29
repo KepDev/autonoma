@@ -7,14 +7,14 @@ import os
 
 import redis.asyncio as aioredis
 
-from agent import db
-from agent import integrations
-from agent.config import config
-from agent.loop import CANCEL_VERDICT, AgentLoop
-from agent.providers import get_provider
-from agent import codegen
-from agent.generator import from_structured
-from agent.storage import get_storage
+from autonoma import db
+from autonoma import integrations
+from autonoma.config import config
+from autonoma.loop import CANCEL_VERDICT, AgentLoop
+from autonoma.providers import get_provider
+from autonoma import codegen
+from autonoma.generator import from_structured
+from autonoma.storage import get_storage
 
 RUN_QUEUE = "autonoma:runs"
 ARTIFACTS_ROOT = os.getenv("ARTIFACTS_DIR", "artifacts")

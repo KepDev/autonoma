@@ -14,7 +14,7 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
-from agent.config import config
+from autonoma.config import config
 
 
 class BlockedURL(Exception):

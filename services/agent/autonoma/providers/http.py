@@ -4,7 +4,7 @@ import asyncio
 
 import httpx
 
-from agent.config import config
+from autonoma.config import config
 
 _RETRY_STATUS = {408, 409, 425, 429, 500, 502, 503, 504, 529}
 

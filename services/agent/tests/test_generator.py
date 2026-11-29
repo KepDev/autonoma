@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent.generator import build_steps, select_selector
+from autonoma.generator import build_steps, select_selector
 
 FACTS = {
     "inputs": [
@@ -91,7 +91,7 @@ def test_press_key_prevents_autosubmit():
 
 
 def test_from_structured_maps_actions():
-    from agent.generator import from_structured
+    from autonoma.generator import from_structured
     steps, base = from_structured({
         "name": "Login", "baseURL": "https://x.com/login,",
         "steps": [
@@ -116,7 +116,7 @@ def test_from_structured_maps_actions():
 
 
 def test_from_structured_freetext_step():
-    from agent.generator import from_structured
+    from autonoma.generator import from_structured
     steps, _ = from_structured({"name": "x", "steps": ["click the Login button"]})
     assert steps == [{"action": "_freetext", "detail": "click the Login button"}]
 

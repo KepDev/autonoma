@@ -71,7 +71,7 @@ services:
     depends_on:
       redis: { condition: service_healthy }
       api: { condition: service_healthy }
-    command: python -m agent.worker
+    command: python -m autonoma.worker
     volumes:
       - "artifacts:/artifacts"     # shared evidence store (write)
 

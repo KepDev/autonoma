@@ -1,6 +1,6 @@
 """Anthropic Claude provider (Messages API, via httpx — no SDK dependency)."""
-from agent.config import config
-from agent.providers.http import post_json
+from autonoma.config import config
+from autonoma.providers.http import post_json
 
 
 class ClaudeProvider:

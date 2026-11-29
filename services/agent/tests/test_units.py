@@ -4,9 +4,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent.codegen import _quote_attrs, _expected_from_assert, build_project
-from agent.loop import _parse_steps, _extract_url
-from agent.risk import is_risky
+from autonoma.codegen import _quote_attrs, _expected_from_assert, build_project
+from autonoma.loop import _parse_steps, _extract_url
+from autonoma.risk import is_risky
 
 
 def test_quote_attrs():
@@ -90,7 +90,7 @@ def test_codegen_canonical_locators():
 
 
 def test_codegen_new_actions():
-    from agent.codegen import build_project
+    from autonoma.codegen import build_project
     steps = [
         {"action": "navigate", "detail": "https://x.com"},
         {"action": "select", "detail": "#country = France"},
@@ -110,7 +110,7 @@ def test_codegen_new_actions():
 
 
 def test_gherkin_output():
-    from agent.codegen import to_gherkin
+    from autonoma.codegen import to_gherkin
     g = to_gherkin("login", [
         {"action": "navigate", "detail": "https://x.com"},
         {"action": "type", "detail": "#u = bob"},

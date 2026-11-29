@@ -3,7 +3,7 @@ import uuid
 
 import asyncpg
 
-from agent.config import PG_DSN
+from autonoma.config import PG_DSN
 
 
 async def connect() -> asyncpg.Connection:

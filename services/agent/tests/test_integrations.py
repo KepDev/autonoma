@@ -4,9 +4,9 @@ import json
 import httpx
 import pytest
 
-from agent import integrations as ig
-from agent.config import config
-from agent.loop import Finding
+from autonoma import integrations as ig
+from autonoma.config import config
+from autonoma.loop import Finding
 
 
 def F(sev, typ="http_error", msg="500 GET /x", idx=1):

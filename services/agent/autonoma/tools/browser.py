@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
-from agent.safety import BlockedURL, check_url
+from autonoma.safety import BlockedURL, check_url
 
 
 def _compact_ax(node: dict | None, out: list[str], limit: int = 40) -> None:

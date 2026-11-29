@@ -6,7 +6,7 @@ deterministic, and the qwen3 `/no_think` switch suppresses chain-of-thought.
 """
 import httpx
 
-from agent.config import config
+from autonoma.config import config
 
 
 class OllamaProvider:

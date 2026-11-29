@@ -15,7 +15,7 @@ import logging
 
 import httpx
 
-from agent.config import config
+from autonoma.config import config
 
 log = logging.getLogger("autonoma.integrations")
 SEVERITY = {"low": 0, "warning": 1, "medium": 2, "high": 3}

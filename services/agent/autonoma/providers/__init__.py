@@ -1,7 +1,7 @@
-from agent.config import config
-from agent.providers.base import LLMProvider, NullProvider
-from agent.providers.claude import ClaudeProvider
-from agent.providers.ollama import OllamaProvider
+from autonoma.config import config
+from autonoma.providers.base import LLMProvider, NullProvider
+from autonoma.providers.claude import ClaudeProvider
+from autonoma.providers.ollama import OllamaProvider
 
 
 def _ollama_reachable() -> bool:
@@ -29,9 +29,9 @@ def get_provider() -> LLMProvider:
     if provider == "claude":
         return ClaudeProvider()
     if provider == "openai":
-        from agent.providers.openai import OpenAIProvider
+        from autonoma.providers.openai import OpenAIProvider
         return OpenAIProvider()
     if provider == "gemini":
-        from agent.providers.gemini import GeminiProvider
+        from autonoma.providers.gemini import GeminiProvider
         return GeminiProvider()
     raise ValueError(f"Unsupported LLM_PROVIDER: {provider}")

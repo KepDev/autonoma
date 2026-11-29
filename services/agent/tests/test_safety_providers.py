@@ -4,11 +4,11 @@ import json
 import httpx
 import pytest
 
-from agent.config import config
-from agent.loop import AgentLoop, StepResult
-from agent.providers import get_provider
-from agent.providers.http import post_json
-from agent.safety import BlockedURL, check_url
+from autonoma.config import config
+from autonoma.loop import AgentLoop, StepResult
+from autonoma.providers import get_provider
+from autonoma.providers.http import post_json
+from autonoma.safety import BlockedURL, check_url
 
 
 def test_blocks_non_http_and_metadata():
@@ -98,7 +98,7 @@ def test_no_llm_without_assertion_gives_actionable_verdict():
 
 
 def test_llm_call_budget_enforced():
-    from agent.loop import BudgetExceeded, _BudgetedProvider
+    from autonoma.loop import BudgetExceeded, _BudgetedProvider
 
     class P:
         name = "p"

@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("playwright")
 
-from agent.loop import AgentLoop  # noqa: E402
+from autonoma.loop import AgentLoop  # noqa: E402
 
 PAGE = """<html><head><title>Demo</title></head><body>
 <form onsubmit="event.preventDefault();document.getElementById('o').textContent='Welcome alice'">
@@ -57,8 +57,8 @@ def test_works_with_no_llm_at_all(app_url, tmp_path):
 
 
 def test_standalone_cli_goal_and_report(app_url, tmp_path, monkeypatch):
-    from agent import cli
-    from agent.config import config
+    from autonoma import cli
+    from autonoma.config import config
     monkeypatch.setattr(config, "llm_provider", "none")
     report = tmp_path / "r.html"
     goal = f"Go to {app_url} then type alice in Username and secret in Password, click Login and verify Welcome alice"
@@ -71,8 +71,8 @@ def test_standalone_cli_goal_and_report(app_url, tmp_path, monkeypatch):
 
 
 def test_standalone_cli_structured_case(app_url, tmp_path, monkeypatch):
-    from agent import cli
-    from agent.config import config
+    from autonoma import cli
+    from autonoma.config import config
     monkeypatch.setattr(config, "llm_provider", "none")
     case = tmp_path / "login.json"
     case.write_text('{"name":"login","url":"%s","steps":['
@@ -84,15 +84,15 @@ def test_standalone_cli_structured_case(app_url, tmp_path, monkeypatch):
 
 
 def test_standalone_cli_usage_errors():
-    from agent import cli
+    from autonoma import cli
     with pytest.raises(SystemExit):
         cli.main([])
     assert cli.main(["--case", "/nonexistent.json"]) == 2
 
 
 def test_standalone_cli_explains_missing_browser(monkeypatch, capsys):
-    from agent import cli
-    from agent.config import config
+    from autonoma import cli
+    from autonoma.config import config
     monkeypatch.setattr(config, "llm_provider", "none")
 
     async def boom(self, *a, **k):

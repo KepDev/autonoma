@@ -11,12 +11,12 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from agent.config import config
-from agent.providers.base import LLMProvider, LLMUnavailable, NullProvider
-from agent.risk import is_risky
-from agent.codegen import _quote_attrs, _expected_from_assert
-from agent.tools.browser import BrowserTool
-from agent.generator import build_steps, from_structured
+from autonoma.config import config
+from autonoma.providers.base import LLMProvider, LLMUnavailable, NullProvider
+from autonoma.risk import is_risky
+from autonoma.codegen import _quote_attrs, _expected_from_assert
+from autonoma.tools.browser import BrowserTool
+from autonoma.generator import build_steps, from_structured
 
 _PLAN_EXAMPLE = json.dumps({"steps": [
     {"action": "navigate", "detail": "https://s.test/login"},

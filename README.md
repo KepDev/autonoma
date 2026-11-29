@@ -46,7 +46,7 @@ pip install ./services/agent && playwright install chromium     # or, once publi
 autonoma "Go to https://example.com and verify the page contains Example Domain" --report report.html
 autonoma --case my-test.json --fail-on medium                   # structured test case (JSON)
 ```
-(From a source checkout you can also run `cd services/agent && python -m agent.cli ...`.)
+(From a source checkout you can also run `cd services/agent && python -m autonoma.cli ...`.)
 Exit code 0 = pass, 1 = fail / finding ≥ `--fail-on`. Artifacts (video, screenshots) go to a temp folder (`--out`).
 Example case: `{"name":"login","url":"https://app/login","steps":[{"action":"type","target":"#user","value":"alice"},{"action":"click","target":"Login"},{"action":"assert","value":"Welcome"}]}`
 
