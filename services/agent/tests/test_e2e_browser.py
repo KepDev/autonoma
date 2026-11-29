@@ -14,7 +14,7 @@ pytest.importorskip("playwright")
 from autonoma.loop import AgentLoop  # noqa: E402
 
 PAGE = """<html><head><title>Demo</title></head><body>
-<form onsubmit="event.preventDefault();document.getElementById('o').textContent='Welcome alice'">
+<form onsubmit="event.preventDefault();document.getElementById('o').textContent=document.getElementById('pass').value==='secret'?'Welcome alice':'Invalid credentials'">
 <input id="user" name="user" placeholder="Username"><input id="pass" name="pass" type="password" placeholder="Password">
 <button type="submit">Login</button></form><div id="o"></div>
 <script>console.error("analytics failed");fetch("/api/broken")</script></body></html>"""

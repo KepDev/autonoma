@@ -1,0 +1,10 @@
+{
+  "name": "Acme login",
+  "url": "__URL__",
+  "steps": [
+    {"action": "type", "target": "#user", "value": "alice"},
+    {"action": "type", "target": "#pass", "value": "secret"},
+    {"action": "click", "target": "Login"},
+    {"action": "assert", "value": "Welcome alice"}
+  ]
+}

@@ -38,6 +38,23 @@ def test_ordering_click_before_type():
     assert k[0] == ("click", "Advanced") and k[2] == ("click", "Search")
 
 
+def test_type_continuation_without_repeating_the_verb():
+    k = kinds("type alice in Username and secret in Password, click Login and verify Welcome alice")
+    assert k[:2] == [("type", "#username = alice"), ("type", "#password = secret")]
+    assert [a for a, _ in k][2:] == ["click", "assert"]
+    # comma form and French "et"
+    assert kinds("type alice in Username, secret in Password")[:2] == k[:2]
+    assert kinds("saisir alice dans Username et secret dans Password")[:2] == k[:2]
+
+
+def test_continuation_does_not_swallow_other_clauses():
+    # "verify Welcome in header" must stay an assertion, not become a typed value
+    k = kinds("type alice in Username and verify Welcome in header")
+    assert [a for a, _ in k].count("type") == 1 and k[-1][0] == "assert"
+    # no preceding type clause -> not a continuation
+    assert not any(a == "type" for a, _ in kinds("click Login and bob in Username"))
+
+
 def test_well_specified_regression():
     k = kinds("Go to https://x.com/login, type tomsmith in #username, type Secret1! in #password, "
               "click button[type=submit], verify 'You logged into a secure area'")

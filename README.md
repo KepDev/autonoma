@@ -9,6 +9,11 @@ parcours et du testing exploratoire sur des applications web, trouve les bugs, g
 (vidéo, captures, logs), avec CI, webhooks, GitHub Issues (et Jira en option).
 
 ## Fonctionne avec ou sans LLM
+
+![Autonoma demo: a real run on the bundled demo app](docs/demo.gif)
+
+*A real run, no LLM: the login passes, and Autonoma still flags 404s, a console error and WCAG violations.
+Try it yourself: `python examples/demo.py` (regenerate the GIF with `examples/make_demo_gif.py`).*
 | Mode | Ce que ça donne | Coût |
 |---|---|---|
 | **Sans LLM** (`LLM_PROVIDER=none`) | Objectifs déterministes : URL + champs à saisir + vérifications explicites (« vérifie que la page contient X »), cas de test structurés, détection passive de bugs (erreurs JS/console/réseau/HTTP) | 0 — aucun compte, aucune clé |

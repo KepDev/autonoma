@@ -100,8 +100,13 @@ _ASSERT = r"(?:verify|assert|expect|ensure|confirm|check|see|should\s+see|shows?
 _NOTVAL = r"(?!(?:button|link|field|box|input|icon|tab|checkbox|radio|dropdown|menu|list|page|form|section|label|logged|login|signin|signed|sign|is|are|was|be|been|to|on|in|of|as|at|the|a|an|and|or|est|sur|dans|le|la|les|un|une)s?\b)"
 
 
+_VERBS = "(?:" + "|".join((_TYPE, _SEL, _CLICK, _ASSERT, _NAV, r"then", r"puis", r"upload", r"check", r"uncheck")) + r")\b"
+
+
 PATTERNS = [
     (100, "type",   _TYPE + r"\s+(.+?)\s+(?:in|into|dans)\s+(.+?)" + _B),
+    # "type alice in Username and secret in Password": a verb-less continuation of a type clause.
+    (95,  "type_cont", r"(?:,|\band\b|\bet\b)\s+(?!" + _VERBS + r")('[^']*'|\"[^\"]*\"|[^\s,]+)\s+(?:in|into|dans)\s+(.+?)" + _B),
     (100, "fill",   r"(?:fill(?:\s+in)?|remplir)\s+(.+?)\s+with\s+(.+?)" + _B),
     (100, "select", _SEL + r"\s+(.+?)\s+(?:from|in|dans|de)\s+(.+?)" + _B),
     (100, "upload", r"(?:upload|attach|t[eé]l[eé]verser|joindre)\s+(.+?)\s+(?:to|in|into|dans|sur)\s+(.+?)" + _B),
@@ -163,10 +168,15 @@ def build_steps(goal: str, facts: dict, autosubmit: bool = True) -> list[dict] |
             steps.append({"action": "type", "detail": f"{loc} = {_clean(val)}"})
             has_action = filled_form = True
 
+    prev_kind = None
     for kind, m in _scan(goal):
+        if kind == "type_cont":
+            if prev_kind not in ("type", "fill", "type_cont"):
+                continue          # only a continuation when it directly follows a type/fill clause
+        prev_kind = kind
         if kind in ("navigate", "navigate_bare"):
             steps.append({"action": "navigate", "detail": _strip_url(m.group(1))})
-        elif kind == "type":
+        elif kind in ("type", "type_cont"):
             tgt = _clean_target(m.group(2))
             gtype(tgt, m.group(1), select_selector(tgt, inputs))
         elif kind == "fill":
