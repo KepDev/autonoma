@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.security import decode_token
+from app.core.storage import S3NotConfigured, presign
 from app.models import Run, RunStep, User
 
 router = APIRouter(prefix="/runs", tags=["artifacts"])
@@ -48,11 +49,10 @@ def _serve(ref: str | None):
     if not ref:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No artifact")
     if ref.startswith("s3://"):
-        # Presign for S3/R2-backed storage (best effort; local is the default).
+        # Redirect to a short-lived presigned URL (S3/R2-backed evidence).
         try:
-            from autonoma.storage import get_storage  # type: ignore
-            return RedirectResponse(get_storage().url(ref))
-        except Exception:
+            return RedirectResponse(presign(ref))
+        except S3NotConfigured:
             raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "S3 serving unavailable")
     root = os.path.abspath(settings.artifacts_dir)
     path = os.path.abspath(os.path.join(root, ref))

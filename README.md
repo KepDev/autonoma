@@ -23,7 +23,7 @@ puis ignoré : le run continue en mode déterministe.
 - [x] Étape 1 — Analyse marché & positionnement → `docs/01-market-and-positioning.md`
 - [x] Étape 1 — Architecture initiale → `docs/02-initial-architecture.md`
 - [x] **Phase 1 — Scaffolding du repo** (ce commit) → `docs/03-phase1-scaffold.md`
-- [x] Phase 2 — grounding, evidence (video/screenshots, local or S3/R2 via `S3_*`), auth + rate limiting, live WebSocket, dashboard, reports
+- [x] Phase 2 — grounding, evidence (video/screenshots, local disk or any S3-compatible store: MinIO/R2/S3 via `S3_*`, served through presigned URLs), auth + rate limiting, live WebSocket, dashboard, reports
 - [x] Phase 3 — production hardening, passive bug detection, navigation guard, OpenAI/Gemini providers, run budgets, CI CLI/Action, webhook + GitHub Issues/Jira, LLM-optional mode
 - [ ] Next — visual diff, finer RBAC, vision fallback for non-DOM apps
 

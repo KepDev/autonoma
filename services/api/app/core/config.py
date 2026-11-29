@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     # Trust the last X-Forwarded-For hop (set only behind a reverse proxy).
     trust_proxy_headers: bool = False
 
+    # Evidence in S3/R2 (same variables as the agent). Empty = local disk only.
+    s3_endpoint: str = ""
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_region: str = "us-east-1"
+
     llm_provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:1.7b"
