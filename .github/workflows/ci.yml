@@ -52,6 +52,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+      - run: playwright install --with-deps chromium
       - run: pytest tests -q
 
   api-tests:

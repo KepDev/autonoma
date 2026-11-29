@@ -39,6 +39,18 @@ autonoma/
 ```
 
 ## Démarrage rapide
+
+### Option 1 — Standalone (aucun Docker, aucun serveur, aucun LLM)
+```bash
+pip install -r services/agent/requirements.txt && playwright install chromium
+cd services/agent
+python -m agent.cli "Go to https://example.com and verify the page contains Example Domain" --report report.html
+python -m agent.cli --case my-test.json --fail-on medium     # structured test case (JSON)
+```
+Exit code 0 = pass, 1 = fail / finding ≥ `--fail-on`. Artifacts (video, screenshots) go to a temp folder (`--out`).
+Example case: `{"name":"login","url":"https://app/login","steps":[{"action":"type","target":"#user","value":"alice"},{"action":"click","target":"Login"},{"action":"assert","value":"Welcome"}]}`
+
+### Option 2 — Plateforme complète (API + dashboard + historique)
 ```bash
 cp .env.example .env          # ajuste OLLAMA_BASE_URL / provider si besoin
 make up                       # build + up: postgres, redis, api, agent

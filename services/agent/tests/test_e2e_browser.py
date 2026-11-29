@@ -56,6 +56,40 @@ def test_works_with_no_llm_at_all(app_url, tmp_path):
     assert any(f.type == "console_error" for f in result.findings)
 
 
+def test_standalone_cli_goal_and_report(app_url, tmp_path, monkeypatch):
+    from agent import cli
+    from agent.config import config
+    monkeypatch.setattr(config, "llm_provider", "none")
+    report = tmp_path / "r.html"
+    goal = f"Go to {app_url} then type alice in Username and secret in Password, click Login and verify Welcome alice"
+    rc = cli.main([goal, "--out", str(tmp_path / "art"), "--report", str(report), "--fail-on", "high"])
+    assert rc == 0
+    assert "PASSED" in report.read_text(encoding="utf-8") and "Welcome alice" in report.read_text(encoding="utf-8")
+    # accessibility is medium/low, so --fail-on medium must now fail the build
+    rc2 = cli.main([goal, "--out", str(tmp_path / "art2"), "--fail-on", "medium"])
+    assert rc2 == 1
+
+
+def test_standalone_cli_structured_case(app_url, tmp_path, monkeypatch):
+    from agent import cli
+    from agent.config import config
+    monkeypatch.setattr(config, "llm_provider", "none")
+    case = tmp_path / "login.json"
+    case.write_text('{"name":"login","url":"%s","steps":['
+                    '{"action":"type","target":"#user","value":"alice"},'
+                    '{"action":"type","target":"#pass","value":"secret"},'
+                    '{"action":"click","target":"Login"},'
+                    '{"action":"assert","value":"Welcome alice"}]}' % app_url)
+    assert cli.main(["--case", str(case), "--out", str(tmp_path / "a"), "--fail-on", "high"]) == 0
+
+
+def test_standalone_cli_usage_errors():
+    from agent import cli
+    with pytest.raises(SystemExit):
+        cli.main([])
+    assert cli.main(["--case", "/nonexistent.json"]) == 2
+
+
 def test_login_flow_reports_pass_and_passive_findings(app_url, tmp_path):
     goal = f"Go to {app_url} then type alice in Username and secret in Password, click Login and verify Welcome alice"
     try:
