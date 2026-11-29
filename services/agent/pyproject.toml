@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autonoma-qa"
+version = "0.5.0"
+description = "Autonomous QA agent: run web test goals with or without an LLM, get verdicts, evidence and findings."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Khalil Ait-Haddout" }]
+keywords = ["qa", "testing", "playwright", "agent", "llm", "accessibility"]
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = [
+  "httpx>=0.27",
+  "playwright>=1.49,<2",
+  "axe-playwright-python==0.1.9",
+]
+
+[project.optional-dependencies]
+# Only for the queue-driven worker (full platform); the standalone CLI does not need them.
+worker = ["redis>=5", "asyncpg>=0.29", "boto3>=1.35"]
+
+[project.scripts]
+autonoma = "agent.cli:main"
+
+[project.urls]
+Repository = "https://github.com/KepDev/autonoma"
+
+[tool.setuptools.packages.find]
+include = ["agent*"]

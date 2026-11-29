@@ -98,7 +98,11 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     except Exception as exc:  # noqa: BLE001
-        print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        if "Executable doesn't exist" in str(exc):
+            print("ERROR: Chromium is not installed for this Playwright version.\n"
+                  "Run once:  playwright install chromium", file=sys.stderr)
+        else:
+            print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
     if args.report:

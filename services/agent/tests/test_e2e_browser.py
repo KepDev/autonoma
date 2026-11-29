@@ -90,6 +90,18 @@ def test_standalone_cli_usage_errors():
     assert cli.main(["--case", "/nonexistent.json"]) == 2
 
 
+def test_standalone_cli_explains_missing_browser(monkeypatch, capsys):
+    from agent import cli
+    from agent.config import config
+    monkeypatch.setattr(config, "llm_provider", "none")
+
+    async def boom(self, *a, **k):
+        raise RuntimeError("BrowserType.launch: Executable doesn't exist at /x")
+    monkeypatch.setattr(cli.AgentLoop, "run", boom)
+    assert cli.main(["go to http://x.test and verify y"]) == 2
+    assert "playwright install chromium" in capsys.readouterr().err
+
+
 def test_login_flow_reports_pass_and_passive_findings(app_url, tmp_path):
     goal = f"Go to {app_url} then type alice in Username and secret in Password, click Login and verify Welcome alice"
     try:
