@@ -2,7 +2,6 @@ import asyncio
 import json
 
 import httpx
-import pytest
 
 from autonoma import integrations as ig
 from autonoma.config import config

@@ -8,7 +8,6 @@ README) under <artifacts>/<run_id>/playwright/ that replays the agent's steps.
 from __future__ import annotations
 
 import json
-import os
 import re
 
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")

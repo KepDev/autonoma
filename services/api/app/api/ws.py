@@ -6,7 +6,6 @@ WebSocket subscribes and forwards them. Auth is via a `token` query param
 """
 import redis.asyncio as aioredis
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.db import SessionLocal

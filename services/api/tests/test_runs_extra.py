@@ -1,5 +1,4 @@
 """Filters, stats, cancel, rerun, delete, report, validation, scoping, hardening."""
-import json
 import uuid
 from datetime import datetime, timedelta, timezone
 

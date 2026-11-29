@@ -16,7 +16,7 @@ from autonoma.providers.base import LLMProvider, LLMUnavailable, NullProvider
 from autonoma.risk import is_risky
 from autonoma.codegen import _quote_attrs, _expected_from_assert
 from autonoma.tools.browser import BrowserTool
-from autonoma.generator import build_steps, from_structured
+from autonoma.generator import build_steps
 
 _PLAN_EXAMPLE = json.dumps({"steps": [
     {"action": "navigate", "detail": "https://s.test/login"},
@@ -343,6 +343,7 @@ class AgentLoop:
             return False, ("No assertion to verify and no LLM available. Add an explicit check "
                            "to the goal (e.g. 'verify the page contains <text>') or enable an LLM.")
         obs = "\n".join(f"[{r.action}] {r.observation[:400]}" for r in results)
+        prompt = f"GOAL: {goal}\n\nOBSERVATIONS:\n{obs}"
         for _ in range(2):
             try:
                 raw = await self.provider.complete(VALIDATOR_SYSTEM, prompt, json_mode=True)

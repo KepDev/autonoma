@@ -1,5 +1,4 @@
 import asyncio
-import json
 
 import httpx
 import pytest
@@ -89,6 +88,22 @@ def test_unreachable_llm_trips_breaker_once():
     d2 = asyncio.run(loop.decide_next("g", "obs", []))
     assert d1["action"] == d2["action"] == "finish"
     assert Down.calls == 1 and loop.provider.unavailable
+
+
+def test_llm_validator_gives_verdict_when_goal_has_no_assertion():
+    seen = {}
+
+    class P:
+        name = "p"
+
+        async def complete(self, system, user, json_mode=False):
+            seen["user"] = user
+            return '{"passed": true, "verdict": "looks good"}'
+
+    ok, verdict = asyncio.run(AgentLoop(P()).validate(
+        "open the page", [StepResult(0, "navigate", "https://x", "navigated to https://x")]))
+    assert ok and verdict == "looks good"
+    assert "GOAL: open the page" in seen["user"] and "navigated to https://x" in seen["user"]
 
 
 def test_no_llm_without_assertion_gives_actionable_verdict():
