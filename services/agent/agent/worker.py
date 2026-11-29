@@ -8,8 +8,9 @@ import os
 import redis.asyncio as aioredis
 
 from agent import db
+from agent import integrations
 from agent.config import config
-from agent.loop import AgentLoop
+from agent.loop import CANCEL_VERDICT, AgentLoop
 from agent.providers import get_provider
 from agent import codegen
 from agent.generator import from_structured
@@ -36,8 +37,16 @@ def _ref_for(local_path):
     return rel
 
 
-async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=None) -> bool:
-    """Run the agent (NL prompt or a structured test case), persist everything."""
+def _outcome(result) -> str:
+    """Final run status for an AgentLoop result."""
+    if getattr(result, "cancelled", False):
+        return "cancelled"
+    return "passed" if result.passed else "failed"
+
+
+async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=None) -> str:
+    """Run the agent (NL prompt or a structured test case), persist everything.
+    Returns the final status: passed | failed | cancelled."""
     await db.clear_artifacts(conn, run_id)
     artifacts_dir = os.path.join(ARTIFACTS_ROOT, run_id)
     os.makedirs(artifacts_dir, exist_ok=True)
@@ -51,8 +60,13 @@ async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=Non
             goal = tc.get("name") or prompt
         except Exception as exc:  # noqa: BLE001
             print(f"[worker] bad spec_steps for {run_id}: {exc}")
+
+    async def should_cancel() -> bool:
+        return await db.is_cancel_requested(conn, run_id)
+
     result = await loop.run(goal, artifacts_dir=artifacts_dir, on_step=publish,
-                            approved=approved, preset_steps=preset)
+                            approved=approved, preset_steps=preset,
+                            should_cancel=should_cancel)
     for s in result.steps:
         await db.add_step(conn, run_id, s.idx, s.action, s.detail,
                           s.observation, s.status, _ref_for(s.screenshot))
@@ -67,8 +81,11 @@ async def _execute_agent(conn, run_id, prompt, approved, publish, spec_steps=Non
             result.verdict)
     except Exception as exc:  # noqa: BLE001
         print(f"[worker] codegen failed for {run_id}: {exc}")
-    await db.set_status(conn, run_id, "passed" if result.passed else "failed", result.verdict)
-    return result.passed
+    final = _outcome(result)
+    await db.set_status(conn, run_id, final, result.verdict)
+    if final != "cancelled":
+        await integrations.dispatch(run_id, goal, final, result.verdict, result.findings)
+    return final
 
 
 async def _sh(proj, *cmd, timeout=300):
@@ -103,11 +120,18 @@ async def handle(redis, run_id):
         run = await db.get_run(conn, run_id)
         if run is None:
             return
+        if run["status"] == "cancelled":      # cancelled while it sat in the queue
+            await publish({"event": "status", "status": "cancelled", "verdict": CANCEL_VERDICT})
+            print(f"[worker] run {run_id} skipped (cancelled before start)")
+            return
         await db.set_status(conn, run_id, "running")
         await publish({"event": "status", "status": "running"})
-        passed = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
-        await publish({"event": "status", "status": "passed" if passed else "failed"})
-        print(f"[worker] run {run_id} -> {'passed' if passed else 'failed'}")
+        final = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
+        event = {"event": "status", "status": final}
+        if final == "cancelled":
+            event["verdict"] = CANCEL_VERDICT
+        await publish(event)
+        print(f"[worker] run {run_id} -> {final}")
     except Exception as exc:  # noqa: BLE001
         msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         await db.set_status(conn, run_id, "error", msg)
@@ -163,7 +187,12 @@ async def handle_autofix(redis, run_id, max_attempts=3):
         final_log = ""
         for attempt in range(1, max_attempts + 1):
             await publish({"event": "autofix", "status": "running", "attempt": attempt})
-            await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
+            outcome = await _execute_agent(conn, run_id, run["prompt"], bool(run["approved"]), publish, run.get("spec_steps"))
+            if outcome == "cancelled":
+                await db.set_autofix(conn, run_id, "failed", detail="Cancelled by user.", attempts=attempt)
+                await publish({"event": "autofix", "status": "failed", "attempt": attempt})
+                print(f"[worker] autofix {run_id} -> cancelled")
+                return
             rc, log = await _run_generated_test(proj)
             final_log = log
             print(f"[worker] autofix {run_id} attempt {attempt} -> rc={rc}")

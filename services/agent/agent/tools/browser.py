@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
+from agent.safety import BlockedURL, check_url
+
 
 def _compact_ax(node: dict | None, out: list[str], limit: int = 40) -> None:
     """Flatten an accessibility tree into 'role: name' lines the LLM can ground on."""
@@ -29,6 +31,7 @@ class BrowserTool:
         self._ctx: BrowserContext | None = None
         self.page: Page | None = None
         self.video_path: str | None = None
+        self.issues: list[dict] = []
 
     async def start(self, headless: bool = True, video_dir: str | None = None) -> None:
         self._pw = await async_playwright().start()
@@ -38,9 +41,45 @@ class BrowserTool:
             viewport={"width": 1280, "height": 800},
         )
         self.page = await self._ctx.new_page()
+        self.issues: list[dict] = []
+        await self._ctx.route("**/*", self._guard)
+        self.page.on("console", self._on_console)
+        self.page.on("pageerror", lambda e: self._record("js_exception", str(e)))
+        self.page.on("requestfailed", self._on_request_failed)
+        self.page.on("response", self._on_response)
+
+    async def _guard(self, route) -> None:
+        """Block document navigations (incl. redirects/iframes) to forbidden URLs."""
+        if route.request.resource_type == "document":
+            try:
+                check_url(route.request.url)
+            except BlockedURL as exc:
+                self._record("blocked_navigation", str(exc))
+                await route.abort("blockedbyclient")
+                return
+        await route.continue_()
+
+    def _record(self, kind: str, message: str) -> None:
+        key = (kind, message[:200])
+        if not any((i["type"], i["message"][:200]) == key for i in self.issues) and len(self.issues) < 50:
+            self.issues.append({"type": kind, "message": message[:300]})
+
+    def _on_console(self, msg) -> None:
+        if msg.type == "error":
+            self._record("console_error", msg.text)
+
+    def _on_request_failed(self, req) -> None:
+        failure = req.failure or ""
+        if "ERR_ABORTED" not in failure and "blockedbyclient" not in failure:
+            self._record("request_failed", f"{req.method} {req.url} - {failure}")
+
+    def _on_response(self, resp) -> None:
+        if resp.status >= 400:
+            self._record("http_error", f"{resp.status} {resp.request.method} {resp.url}")
 
     async def navigate(self, url: str) -> str:
         assert self.page
+        check_url(url)
         await self.page.goto(url, wait_until="domcontentloaded")
         await self.page.wait_for_timeout(1500)  # let the page paint (nicer video)
         return f"navigated to {self.page.url}"

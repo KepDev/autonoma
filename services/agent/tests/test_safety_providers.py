@@ -1,0 +1,110 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from agent.config import config
+from agent.loop import AgentLoop, StepResult
+from agent.providers import get_provider
+from agent.providers.http import post_json
+from agent.safety import BlockedURL, check_url
+
+
+def test_blocks_non_http_and_metadata():
+    for bad in ("file:///etc/passwd", "javascript:alert(1)", "http://169.254.169.254/latest/meta-data"):
+        with pytest.raises(BlockedURL):
+            check_url(bad)
+    check_url("http://127.0.0.1:3000")  # private allowed by default
+
+
+def test_private_network_toggle_and_allowlist(monkeypatch):
+    monkeypatch.setattr(config, "allow_private_network", False)
+    with pytest.raises(BlockedURL):
+        check_url("http://127.0.0.1/")
+    with pytest.raises(BlockedURL):
+        check_url("http://10.0.0.5/")
+    monkeypatch.setattr(config, "allow_private_network", True)
+    monkeypatch.setattr(config, "allowed_domains", ["example.com"])
+    check_url("https://app.example.com/x")
+    with pytest.raises(BlockedURL):
+        check_url("https://evil.test/")
+
+
+async def _retry_ok(monkeypatch):
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(503) if calls["n"] < 3 else httpx.Response(200, json={"ok": 1})
+
+    monkeypatch.setattr(config, "llm_retries", 3)
+    out = await post_json("http://x/y", {}, transport=httpx.MockTransport(handler), base_delay=0)
+    assert out == {"ok": 1} and calls["n"] == 3
+
+
+async def _fail_fast():
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(401)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await post_json("http://x/y", {}, transport=httpx.MockTransport(handler), base_delay=0)
+    assert calls["n"] == 1
+
+
+def test_post_json_retries_then_succeeds(monkeypatch):
+    asyncio.run(_retry_ok(monkeypatch))
+
+
+def test_post_json_fails_fast_on_4xx():
+    asyncio.run(_fail_fast())
+
+
+def test_provider_factory(monkeypatch):
+    for name in ("openai", "gemini", "claude", "ollama"):
+        monkeypatch.setattr(config, "llm_provider", name)
+        assert get_provider().name == name
+
+
+def test_llm_call_budget_enforced():
+    from agent.loop import BudgetExceeded, _BudgetedProvider
+
+    class P:
+        name = "p"
+
+        async def complete(self, system, user, json_mode=False):
+            return "{}"
+
+    async def go():
+        bp = _BudgetedProvider(P(), 2)
+        await bp.complete("s", "u"); await bp.complete("s", "u")
+        with pytest.raises(BudgetExceeded):
+            await bp.complete("s", "u")
+        assert bp.calls == 2
+    asyncio.run(go())
+
+
+def test_decide_next_finishes_when_budget_gone():
+    class P:
+        name = "p"
+
+        async def complete(self, system, user, json_mode=False):
+            return '{"action":"click","detail":"x"}'
+
+    loop = AgentLoop(P(), max_llm_calls=1)
+    first = asyncio.run(loop.decide_next("g", "obs", []))
+    second = asyncio.run(loop.decide_next("g", "obs", []))
+    assert first["action"] == "click" and second["action"] == "finish"
+
+
+def test_issue_findings_severity():
+    class B:
+        issues = [{"type": "http_error", "message": "500 GET http://a/"},
+                  {"type": "http_error", "message": "404 GET http://a/x"},
+                  {"type": "js_exception", "message": "boom"}]
+    f = AgentLoop._issue_findings(B(), [StepResult(2, "click", "x", "ok")])
+    assert [x.severity for x in f] == ["high", "medium", "medium"]
+    assert all(x.step_idx == 2 for x in f)

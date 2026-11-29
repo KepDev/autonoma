@@ -11,5 +11,10 @@ def get_provider() -> LLMProvider:
         return OllamaProvider()
     if provider == "claude":
         return ClaudeProvider()
-    # TODO: OpenAIProvider / GeminiProvider
+    if provider == "openai":
+        from agent.providers.openai import OpenAIProvider
+        return OpenAIProvider()
+    if provider == "gemini":
+        from agent.providers.gemini import GeminiProvider
+        return GeminiProvider()
     raise ValueError(f"Unsupported LLM_PROVIDER: {provider}")

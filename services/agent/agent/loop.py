@@ -9,6 +9,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from agent.config import config
 from agent.providers.base import LLMProvider
 from agent.risk import is_risky
 from agent.codegen import _quote_attrs, _expected_from_assert
@@ -121,12 +122,37 @@ class RunResult:
     steps: list[StepResult] = field(default_factory=list)
     video: str | None = None
     findings: list[Finding] = field(default_factory=list)
+    cancelled: bool = False
+
+
+CANCEL_VERDICT = "Cancelled by user"
+
+
+class BudgetExceeded(Exception):
+    pass
+
+
+class _BudgetedProvider:
+    """Counts LLM calls and refuses further ones past the per-run cap."""
+
+    def __init__(self, inner: LLMProvider, max_calls: int) -> None:
+        self._inner, self._max, self.calls = inner, max_calls, 0
+        self.name = getattr(inner, "name", "llm")
+
+    async def complete(self, system: str, user: str, json_mode: bool = False) -> str:
+        if self._max > 0 and self.calls >= self._max:
+            raise BudgetExceeded(f"LLM call budget of {self._max} reached")
+        self.calls += 1
+        return await self._inner.complete(system, user, json_mode=json_mode)
 
 
 class AgentLoop:
-    def __init__(self, provider: LLMProvider, max_retries: int = 1) -> None:
-        self.provider = provider
+    def __init__(self, provider: LLMProvider, max_retries: int = 1,
+                 timeout_s: float | None = None, max_llm_calls: int | None = None) -> None:
+        self.provider = _BudgetedProvider(
+            provider, config.max_llm_calls if max_llm_calls is None else max_llm_calls)
         self.max_retries = max_retries
+        self.timeout_s = config.run_timeout_s if timeout_s is None else timeout_s
 
     async def plan(self, goal: str) -> list[dict]:
         """Legacy upfront plan (kept as a fallback / for tests)."""
@@ -263,6 +289,20 @@ class AgentLoop:
         return results
 
     @staticmethod
+    def _issue_findings(browser, results: list[StepResult]) -> list[Finding]:
+        """Passive bug signals captured by the browser while the run executed."""
+        severity = {"js_exception": "medium", "http_error": "medium", "console_error": "low",
+                    "request_failed": "low", "blocked_navigation": "high"}
+        idx = results[-1].idx if results else 0
+        out: list[Finding] = []
+        for issue in getattr(browser, "issues", []):
+            sev = severity.get(issue["type"], "low")
+            if issue["type"] == "http_error" and issue["message"][:1] == "5":
+                sev = "high"
+            out.append(Finding(sev, issue["type"], issue["message"], idx))
+        return out
+
+    @staticmethod
     def _findings(results: list[StepResult]) -> list[Finding]:
         out: list[Finding] = []
         for r in results:
@@ -300,18 +340,43 @@ class AgentLoop:
 
     async def run(self, goal: str, artifacts_dir: str | None = None, on_step=None,
                   approved: bool = False, max_steps: int = 12,
-                  preset_steps: list[dict] | None = None) -> RunResult:
+                  preset_steps: list[dict] | None = None,
+                  should_cancel=None) -> RunResult:
         """Hybrid plan-then-repair.
 
         A single fast upfront plan (2 LLM calls) drives the run — practical even
         with a tiny local model on CPU. If a non-assert step ERRORS, the agent
         re-grounds JUST that step on the live page (one decide_next call) and
         retries, so imperfect selectors self-heal without ReAct's per-step cost.
+
+        `should_cancel` is an optional async callable polled between steps; when it
+        returns true the run stops gracefully (browser closed) and the result has
+        cancelled=True / verdict 'Cancelled by user'.
         """
+        cancelled = False
+        run_deadline = time.monotonic() + self.timeout_s if self.timeout_s > 0 else None
+
+        def over_budget() -> bool:
+            return run_deadline is not None and time.monotonic() > run_deadline
+
+        async def _stop_requested() -> bool:
+            nonlocal cancelled
+            if cancelled:
+                return True
+            if should_cancel is None:
+                return False
+            try:
+                cancelled = bool(await should_cancel())
+            except Exception:  # noqa: BLE001  a broken poller must never kill the run
+                cancelled = False
+            return cancelled
+
         shots_dir = None
         if artifacts_dir:
             shots_dir = os.path.join(artifacts_dir, "shots")
             os.makedirs(shots_dir, exist_ok=True)
+        if await _stop_requested():
+            return RunResult(passed=False, verdict=CANCEL_VERDICT, cancelled=True)
         browser = BrowserTool()
         await browser.start(headless=True, video_dir=artifacts_dir)
         results: list[StepResult] = []
@@ -353,7 +418,7 @@ class AgentLoop:
                     steps = await self.plan(goal)
             i = 0
             while i < len(steps):
-                if len(results) >= max_steps:
+                if len(results) >= max_steps or over_budget() or await _stop_requested():
                     break
                 step = steps[i]; i += 1
                 action, detail = step.get("action", "read"), step.get("detail", "")
@@ -401,8 +466,10 @@ class AgentLoop:
 
             budget = 3
             deadline = time.monotonic() + 60  # cap recovery wall-clock
-            while (budget > 0 and len(results) < max_steps
-                   and time.monotonic() < deadline and not await _goal_met()):
+            while (not cancelled and budget > 0 and len(results) < max_steps
+                   and time.monotonic() < deadline and not over_budget()
+                   and not await _stop_requested()
+                   and not await _goal_met()):
                 budget -= 1
                 try:
                     obs = await browser.read()
@@ -417,14 +484,28 @@ class AgentLoop:
                 results.append(sr)
                 history.append({"action": sr.action, "detail": sr.detail, "status": sr.status})
             # Record the recovery outcome as a fresh, authoritative assertion.
-            if goal_exp and await _goal_met() and (not results or results[-1].action != "assert" or results[-1].status != "ok"):
+            if (not cancelled and goal_exp and await _goal_met()
+                    and (not results or results[-1].action != "assert" or results[-1].status != "ok")):
                 results.append(await self._run_action(
                     len(results), "assert", "body contains " + goal_exp,
                     browser, shots_dir, on_step, approved))
         finally:
             await browser.stop()
+        if cancelled:
+            if on_step is not None:
+                await on_step({"event": "verdict", "passed": False, "verdict": CANCEL_VERDICT})
+            return RunResult(passed=False, verdict=CANCEL_VERDICT, steps=results,
+                             video=browser.video_path,
+                             findings=self._findings(results) + self._issue_findings(browser, results),
+                             cancelled=True)
         passed, verdict = await self.validate(goal, results)
+        findings = self._findings(results) + self._issue_findings(browser, results)
+        exhausted = over_budget() or (self.provider._max > 0 and self.provider.calls >= self.provider._max)
+        if exhausted and not passed:
+            verdict = f"Run budget exhausted ({self.provider.calls} LLM calls, limit {self.timeout_s}s): {verdict}"
+            findings.append(Finding("warning", "budget_exceeded", verdict[:300],
+                                    results[-1].idx if results else 0))
         if on_step is not None:
             await on_step({"event": "verdict", "passed": passed, "verdict": verdict})
         return RunResult(passed=passed, verdict=verdict, steps=results,
-                         video=browser.video_path, findings=self._findings(results))
+                         video=browser.video_path, findings=findings)

@@ -12,7 +12,14 @@ async def connect() -> asyncpg.Connection:
 
 async def get_run(conn: asyncpg.Connection, run_id: str) -> asyncpg.Record | None:
     return await conn.fetchrow(
-        "SELECT id, prompt, status, approved, spec_steps FROM runs WHERE id = $1", run_id)
+        "SELECT id, prompt, status, approved, spec_steps, cancel_requested FROM runs WHERE id = $1",
+        run_id)
+
+
+async def is_cancel_requested(conn: asyncpg.Connection, run_id: str) -> bool:
+    """Cheap poll used between agent steps. A deleted run counts as cancelled."""
+    row = await conn.fetchrow("SELECT cancel_requested FROM runs WHERE id = $1", run_id)
+    return row is None or bool(row["cancel_requested"])
 
 
 async def clear_artifacts(conn: asyncpg.Connection, run_id: str) -> None:
@@ -21,11 +28,21 @@ async def clear_artifacts(conn: asyncpg.Connection, run_id: str) -> None:
     await conn.execute("DELETE FROM findings WHERE run_id = $1", run_id)
 
 
+TERMINAL_STATUSES = ("passed", "failed", "error", "cancelled")
+
+
 async def set_status(conn: asyncpg.Connection, run_id: str, status: str,
                      verdict: str | None = None) -> None:
+    """Update status/verdict and maintain the lifecycle timestamps: entering
+    'running' stamps started_at (and clears finished_at), a terminal status stamps
+    finished_at."""
     await conn.execute(
-        "UPDATE runs SET status = $2, verdict = COALESCE($3, verdict) WHERE id = $1",
-        run_id, status, verdict,
+        "UPDATE runs SET status = $2::varchar, verdict = COALESCE($3, verdict), "
+        "started_at = CASE WHEN $2::varchar = 'running' THEN now() ELSE started_at END, "
+        "finished_at = CASE WHEN $2::varchar = 'running' THEN NULL "
+        "WHEN $2::varchar = ANY($4::varchar[]) THEN now() ELSE finished_at END "
+        "WHERE id = $1",
+        run_id, status, verdict, list(TERMINAL_STATUSES),
     )
 
 

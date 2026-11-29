@@ -1,7 +1,6 @@
 """Anthropic Claude provider (Messages API, via httpx — no SDK dependency)."""
-import httpx
-
 from agent.config import config
+from agent.providers.http import post_json
 
 
 class ClaudeProvider:
@@ -12,7 +11,7 @@ class ClaudeProvider:
             system = system + " Respond with valid JSON only, no prose."
         payload = {
             "model": config.anthropic_model,
-            "max_tokens": 1024,
+            "max_tokens": config.llm_max_tokens,
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
@@ -21,9 +20,5 @@ class ClaudeProvider:
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-        async with httpx.AsyncClient(timeout=120) as client:
-            r = await client.post("https://api.anthropic.com/v1/messages",
-                                  json=payload, headers=headers)
-            r.raise_for_status()
-            blocks = r.json().get("content", [])
-            return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        data = await post_json("https://api.anthropic.com/v1/messages", payload, headers)
+        return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
