@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim AS nodesrc
+FROM node:25-bookworm-slim AS nodesrc
 
 FROM python:3.13-slim-bookworm
 WORKDIR /app
